@@ -2,20 +2,23 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#11101a">
   <meta name="description" content="Duel a friend or face the Fox of the Last Shrine in a moonlit cherry-blossom arena.">
   <title>Petalfall</title>
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="main.js"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script type="module" src="main.js?v=2"></script>
 </head>
 <body>
   <header class="masthead">
-    <a class="brand" href="./" aria-label="Petalfall home"><span class="flower" aria-hidden="true">✿</span> PETALFALL</a>
+    <a class="brand" href="./" aria-label="Petalfall home"><span class="flower" aria-hidden="true">✿</span><span class="brand-name">PETALFALL</span></a>
     <div class="header-actions">
       <button type="button" id="sound" class="utility" aria-pressed="false" aria-label="Mute sound">Sound on</button>
       <button type="button" id="help" class="utility">Controls <span aria-hidden="true">↗</span></button>
+      <button type="button" id="fight-menu" class="utility" aria-label="Open match menu" hidden>Match menu</button>
+      <button type="button" id="fullscreen" class="utility" hidden><span class="fullscreen-icon" aria-hidden="true">⛶</span><span id="fullscreen-label">Fullscreen</span></button>
     </div>
+    <p id="fullscreen-status" role="status" hidden></p>
   </header>
   <main>
     <section id="stage" aria-label="Petalfall arena">
@@ -58,7 +61,6 @@
         <div class="fighter-hud"><span id="left-name" class="hud-name">YOU</span><div id="left-life" class="life"></div><div class="bloom"><i id="left-bloom"></i></div></div>
         <div class="match-hud"><span id="match-label">BOSS TRIAL</span><strong id="score"></strong></div>
         <div id="right-hud" class="fighter-hud right"><span id="right-name" class="hud-name">RIVAL</span><div id="right-life" class="life"></div><div class="bloom"><i id="right-bloom"></i></div></div>
-        <button type="button" class="menu-trigger utility" id="fight-menu" aria-label="Open match menu">☰</button>
         <div id="boss-hud" class="boss-hud" hidden><span id="boss-name">FOX OF THE LAST SHRINE</span><div id="boss-meter" role="progressbar" aria-labelledby="boss-name" aria-valuemin="0" aria-valuemax="42" aria-valuenow="42"><i id="boss-life"></i></div></div>
       </div>
       <div id="announcement" class="announcement" aria-live="polite" hidden></div>
@@ -71,7 +73,7 @@
         <div class="touch-action"><button data-key="KeyA" aria-label="Focus or cast">A</button><button data-key="KeyC" aria-label="Dash">C</button><button data-key="KeyZ" aria-label="Jump">Z</button><button data-key="KeyX" aria-label="Slash">X</button></div>
       </div>
     </section>
-    <div class="quick-controls" aria-label="Keyboard shortcuts">
+    <div id="shortcuts" class="quick-controls" aria-label="Keyboard shortcuts">
       <span><kbd>←</kbd><kbd>→</kbd> Move</span><span><kbd>Z</kbd> Jump</span><span><kbd>X</kbd> Slash</span><span><kbd>C</kbd> Dash</span><span><kbd>A</kbd> Focus</span><span><kbd>F</kbd> Cast</span>
     </div>
   </main>

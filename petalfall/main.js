@@ -6,6 +6,8 @@ const $=id=>document.getElementById(id);
 const stage=$('stage');
 const art=new Art($('arena'));
 const controls=$('control-dialog');
+const fullscreen=$('fullscreen');
+stage.style.setProperty('--arena-backdrop',`url("${art.back.toDataURL('image/webp',.82)}")`);
 const keyMap={ArrowLeft:KEY.left,ArrowRight:KEY.right,ArrowUp:KEY.up,ArrowDown:KEY.down,KeyZ:KEY.jump,KeyX:KEY.slash,KeyC:KEY.dash,KeyA:KEY.focus,KeyF:KEY.cast,KeyD:KEY.bloom,KeyS:KEY.long};
 const keyboard=new Set();
 const pointers=new Map();
@@ -19,6 +21,27 @@ try { muted=localStorage.getItem('petalfall-muted')==='yes'; } catch { /* Storag
 
 function show(id,visible) { $(id).hidden=!visible; }
 function setText(id,value) { if($(id).textContent!==value)$(id).textContent=value; }
+
+let fullscreenNotice;
+function updateFullscreen() {
+  show('fullscreen',Boolean(document.fullscreenEnabled));
+  const label=document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+  setText('fullscreen-label',label);
+  fullscreen.setAttribute('aria-label',label);
+  show('fullscreen-status',false);
+}
+
+async function toggleFullscreen() {
+  try {
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    setText('fullscreen-status','Fullscreen is unavailable in this window.');
+    show('fullscreen-status',true);
+    clearTimeout(fullscreenNotice);
+    fullscreenNotice=setTimeout(()=>show('fullscreen-status',false),4200);
+  }
+}
 
 function updateSound() {
   setText('sound',muted?'Sound off':'Sound on');
@@ -96,6 +119,7 @@ function switchScreen(next) {
   screen=next;
   clearInput();
   stage.classList.toggle('playing',next==='fight');
+  show('fight-menu',next==='fight');show('shortcuts',next==='home');
   show('menu',next==='home');show('lobby',next==='lobby');show('hud',next==='fight');
   show('touch',next==='fight');show('match-dialog',false);show('announcement',false);
 }
@@ -416,6 +440,8 @@ $('sound').onclick=()=>{
   unlockAudio();
 };
 $('help').onclick=()=>{clearInput();controls.showModal();};
+fullscreen.onclick=toggleFullscreen;
+document.addEventListener('fullscreenchange',updateFullscreen);
 controls.addEventListener('close',clearInput);
 $('duel').onclick=()=>{unlockAudio();openLobby();};
 $('boss').onclick=()=>{unlockAudio();startBoss();};
@@ -463,7 +489,7 @@ $('direct-form').onsubmit=async event=>{
 };
 
 addEventListener('keydown',event=>{
-  if(event.key==='Escape' && !event.repeat && !controls.open && screen==='fight') {
+  if(event.key==='Escape' && !event.repeat && !controls.open && !document.fullscreenElement && screen==='fight') {
     event.preventDefault();togglePause();return;
   }
   if(screen!=='fight' || paused || controls.open || $('match-dialog').contains(document.activeElement) || !keyMap[event.code] || event.ctrlKey || event.metaKey || event.altKey)return;
@@ -484,6 +510,7 @@ for(const button of $('touch').querySelectorAll('button')) {
 }
 
 updateSound();
+updateFullscreen();
 const invite=parseCode(new URL(location.href).searchParams.get('room')??'');
 if(invite){openLobby();$('room-input').value=invite;dial(false,invite);}
 let previousTime=performance.now(),accumulator=0;
