@@ -1,0 +1,2058 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eeeee4">
+  <meta name="description" content="A one-bullet multiplayer game in a mall full of faceless shoppers.">
+  <title>After Hours</title>
+  <style>
+:root {
+  color-scheme: light;
+  --paper: #f3f2e9;
+  --paper-deep: #e8e9dd;
+  --ink: #292e29;
+  --muted: #535b50;
+  --olive: #536853;
+  --line: #c8cbbd;
+  --acid: #dce8ae;
+  --hud: #141d17ed;
+  --hud-edge: #e1e7cc36;
+  --hud-ink: #f5f4e8;
+  --gutter: clamp(12px, 2.55vw, 36px);
+  --safe-top: max(var(--gutter), env(safe-area-inset-top));
+  --safe-right: max(var(--gutter), env(safe-area-inset-right));
+  --safe-bottom: max(var(--gutter), env(safe-area-inset-bottom));
+  --safe-left: max(var(--gutter), env(safe-area-inset-left));
+  --mono: "IBM Plex Mono", "Cascadia Mono", "Courier New", monospace;
+  --sans: "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: #171d19;
+  color: var(--ink);
+  font-family: var(--sans);
+}
+button, input { font: inherit; }
+button { color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .53; }
+button:focus-visible, input:focus-visible, canvas:focus-visible {
+  outline: 2px solid #6b8151;
+  outline-offset: 4px;
+}
+.topbar {
+  position: fixed;
+  z-index: 4;
+  inset: var(--safe-top) var(--safe-right) auto var(--safe-left);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  color: var(--hud-ink);
+}
+.brand, .topbar nav { display: flex; align-items: center; gap: 13px; }
+.brand {
+  padding: 5px 12px 5px 5px;
+  border: 1px solid var(--hud-edge);
+  background: var(--hud);
+  font: 700 12px var(--mono);
+  letter-spacing: .16em;
+  white-space: nowrap;
+}
+.mall-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: var(--ink);
+  transform: rotate(-3deg);
+}
+.mall-icon::before { content: ""; width: 12px; height: 12px; border: 1px solid var(--acid); transform: rotate(45deg); }
+.mall-icon::after { content: ""; position: absolute; width: 4px; height: 4px; background: var(--acid); }
+.topbar nav { margin-left: auto; gap: 5px; pointer-events: auto; }
+.top-control, .options-list {
+  background: var(--hud);
+  border: 1px solid var(--hud-edge);
+  color: var(--hud-ink);
+}
+.top-control {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 11px;
+  display: grid;
+  place-items: center;
+  font: 700 11px var(--mono);
+  letter-spacing: .06em;
+  cursor: pointer;
+  list-style: none;
+}
+.top-control::-webkit-details-marker { display: none; }
+.top-control:hover, .options[open] .top-control { background: #384538; }
+.fullscreen-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  clip-path: polygon(0 0, 40% 0, 40% 60%, 60% 60%, 60% 0, 100% 0, 100% 40%, 60% 40%, 60% 60%, 100% 60%, 100% 100%, 60% 100%, 60% 60%, 40% 60%, 40% 100%, 0 100%, 0 60%, 40% 60%, 40% 40%, 0 40%);
+}
+.options { position: relative; }
+.options-list { position: absolute; top: calc(100% + 5px); right: 0; width: max-content; min-width: 146px; padding: 4px; }
+.options-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 9px;
+  background: transparent;
+  border: 0;
+  font: 700 11px var(--mono);
+  text-align: left;
+}
+.options-list button:hover { background: #384538; }
+.text-button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font: 700 11px var(--mono);
+  letter-spacing: .035em;
+}
+.text-button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.sound-bars {
+  display: block;
+  width: 10px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(0 35%, 18% 35%, 18% 65%, 0 65%, 0 35%, 35% 35%, 35% 12%, 53% 12%, 53% 88%, 35% 88%, 35% 35%, 70% 35%, 70% 0, 88% 0, 88% 100%, 70% 100%, 70% 35%);
+}
+[aria-pressed="false"] .sound-bars { opacity: .35; transform: scaleY(.35); }
+.layout {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  padding: calc(var(--safe-top) + 56px) var(--safe-right) calc(var(--safe-bottom) + 28px) var(--safe-left);
+}
+.intro {
+  z-index: 2;
+  position: relative;
+  width: min(100%, 440px);
+  margin-left: clamp(0px, 3vw, 64px);
+  padding: clamp(20px, 3vw, 42px);
+  background: #f1efe3f7;
+  border: 1px solid #fff9e4;
+  box-shadow: 7px 7px #14201969, 0 10px 80px #10170e48;
+}
+.eyebrow {
+  color: var(--olive);
+  font: 700 11px var(--mono);
+  letter-spacing: .17em;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.eyebrow i, .feed-caption i {
+  width: 7px;
+  height: 7px;
+  background: #889e6c;
+  display: inline-block;
+  flex: 0 0 auto;
+}
+.title-block h1 {
+  font: 1000 clamp(56px, 8vw, 88px)/.83 "Arial Black", "Segoe UI Black", var(--sans);
+  letter-spacing: -.092em;
+  margin: 19px 0 20px -4px;
+}
+.title-block h1 span { color: #778c65; }
+.tagline { font-size: clamp(18px, 1.85vw, 28px); font-weight: 750; letter-spacing: -.045em; margin: 0; }
+.premise { color: var(--muted); font-size: 14px; line-height: 1.68; max-width: 300px; margin: 9px 0 26px; }
+#menu, .room-panel { max-width: 340px; }
+.button {
+  min-height: 46px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  background: transparent;
+  border: 1px solid var(--ink);
+  font: 700 12px var(--mono);
+  letter-spacing: .03em;
+}
+.button span { font: 500 17px/1 var(--sans); }
+.primary { background: var(--ink); color: var(--paper); }
+.primary:not(:disabled):hover { background: #425343; }
+.secondary { border-color: var(--line); }
+.secondary:hover { background: var(--paper-deep); }
+.join-form { display: grid; grid-template-columns: minmax(0, 1fr) 83px; gap: 7px; margin-top: 8px; }
+.join-form input {
+  outline-offset: 2px;
+  padding: 0 11px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: #fbfaef;
+  width: 100%;
+  font: 700 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .13em;
+}
+.join-form input::placeholder { color: #646d5e; letter-spacing: .045em; font-size: 10px; }
+.practice { margin-top: 13px; color: var(--olive); padding: 7px 0; }
+.practice span { padding-right: 5px; }
+.message { color: var(--muted); font-size: 13px; margin: 10px 0; line-height: 1.45; }
+#home-status { color: #8f4b3c; }
+.room-panel { padding-top: 13px; border-top: 1px solid var(--line); }
+.room-code-row { display: flex; justify-content: space-between; align-items: center; gap: 5px; margin-top: 8px; }
+.room-code-row strong { font: 700 clamp(18px, 2.3vw, 26px) var(--mono); letter-spacing: .08em; user-select: all; }
+.seats { margin: 12px 0; }
+.seat {
+  display: flex;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.seat span:last-child { font: 700 10px var(--mono); letter-spacing: .08em; color: var(--olive); }
+.display { position: fixed; inset: 0; z-index: 0; background: #333e34; }
+.screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #d7d6c8;
+}
+#mall { width: 100%; height: 100%; display: block; image-rendering: pixelated; touch-action: none; }
+#mall:focus { outline: none; }
+.scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, #3336220b 0 1px, transparent 1px 4px);
+  pointer-events: none;
+}
+.preview-overlay, .game-overlay { position: absolute; inset: 0; pointer-events: none; }
+.feed-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  position: absolute;
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  padding: 11px 14px;
+  border: 1px solid var(--hud-edge);
+  background: var(--hud);
+  color: var(--hud-ink);
+  font: 700 11px var(--mono);
+  letter-spacing: .1em;
+}
+.feed-caption span { color: #c0c9aa; font-size: 9px; }
+.feed-caption i { width: 5px; height: 5px; margin-right: 3px; }
+.in-match canvas { cursor: crosshair; }
+@media (pointer: fine) { .in-match.is-aiming canvas { cursor: none; } }
+.match-hud {
+  position: absolute;
+  top: var(--safe-top);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--paper);
+  display: grid;
+  grid-template-columns: 108px 96px 108px;
+  align-items: start;
+  gap: 3px;
+  text-align: center;
+}
+.match-hud > div { background: var(--hud); border: 1px solid var(--hud-edge); padding: 7px 5px; }
+.score-card > span { white-space: nowrap; }
+.match-hud span, .game-bottom span, .notice {
+  font: 700 10px var(--mono);
+  letter-spacing: .11em;
+}
+.clock-card { display: flex; flex-direction: column; gap: 3px; }
+.clock-card strong { color: var(--acid); font: 700 31px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.clock-card.urgent { border-color: #e4aa75; }
+.clock-card.urgent strong { color: #ffc18e; }
+.pips { display: flex; justify-content: center; gap: 5px; margin-top: 4px; }
+.pips i { width: 8px; height: 8px; border: 1px solid #9aab95; }
+.pips i.filled { background: var(--acid); border-color: var(--acid); }
+.opponent .pips i.filled { background: #e3b49c; border-color: #e3b49c; }
+.game-bottom {
+  position: absolute;
+  left: var(--safe-left);
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.area-tag, .ammo, .notice { background: var(--hud); border: 1px solid var(--hud-edge); color: var(--hud-ink); padding: 10px 12px; }
+.ammo { display: flex; align-items: center; gap: 9px; color: var(--acid); }
+.ammo i { width: 7px; height: 16px; background: currentColor; clip-path: polygon(50% 0, 100% 28%, 100% 100%, 0 100%, 0 28%); }
+.ammo.empty { color: #e2ae97; }
+.ammo.empty i { opacity: .28; }
+.notice { position: absolute; bottom: calc(var(--safe-bottom) + 56px); left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.announcement {
+  position: absolute;
+  top: 39%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 30px);
+  min-width: min(295px, calc(100% - 30px));
+  padding: 17px clamp(14px, 3vw, 33px);
+  text-align: center;
+  background: #f0eddfed;
+  border: 1px solid #68715e;
+  box-shadow: 5px 5px #37433365;
+}
+.announcement .eyebrow { justify-content: center; }
+.announcement strong { display: block; margin: 5px 0; font: 900 clamp(26px, 4vw, 49px)/1.08 var(--sans); letter-spacing: -.05em; }
+.announcement p { margin: 4px 0; font-size: 12px; color: var(--muted); }
+.announcement button { pointer-events: auto; margin-top: 12px; }
+.announcement .text-button { margin-top: 8px; }
+.touch-controls { position: absolute; inset: auto var(--safe-right) calc(var(--safe-bottom) + 53px) var(--safe-left); display: flex; align-items: flex-end; justify-content: space-between; }
+.stick, .touch-aim { pointer-events: auto; width: 78px; height: 78px; border: 2px solid #e3e8d4; border-radius: 50%; background: #303c34aa; color: white; touch-action: none; }
+.stick { display: grid; place-items: center; }
+.stick i { width: 29px; height: 29px; border-radius: 50%; background: #d8e4b9; }
+.touch-aim { font: 700 12px var(--mono); }
+.touch-aim[aria-pressed="true"] { background: #6f532f; }
+dialog {
+  width: min(480px, calc(100% - 35px));
+  border: 1px solid var(--ink);
+  padding: 22px 25px;
+  background: var(--paper);
+  color: var(--ink);
+}
+dialog::backdrop { background: #28352bb2; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dialog-head h2 { margin: 0; letter-spacing: -.04em; }
+.dialog-head button { padding: 8px; }
+dialog ol { padding-left: 22px; }
+dialog li, dialog p { margin: 11px 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+dialog strong, .dialog-footer { color: var(--ink); }
+.dialog-footer { border-top: 1px solid var(--line); padding-top: 12px; margin-bottom: 0; }
+.sr-only { width: 1px; height: 1px; margin: -1px; position: absolute; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 710px) {
+  .intro { margin: 0 auto; }
+  .title-block h1 { font-size: clamp(55px, 13vw, 74px); }
+  .match-hud { top: calc(var(--safe-top) + 49px); }
+}
+@media (max-width: 420px) {
+  .brand { gap: 7px; font-size: 10px; }
+  .match-hud { grid-template-columns: 87px 77px 87px; }
+  .match-hud span { font-size: 9px; }
+  .clock-card strong { font-size: 25px; }
+}
+@media (max-height: 540px) {
+  .announcement { top: 55%; padding-block: 11px; }
+  .announcement strong { font-size: clamp(25px, 4vw, 37px); }
+  .announcement p { margin-block: 2px; }
+  .announcement .button { min-height: 34px; margin-top: 6px; }
+  .stick, .touch-aim { width: 62px; height: 62px; }
+}
+
+</style>
+  <script type="module">
+const modules = Object.create(null);
+modules.map = (() => {
+const WIDTH = 2424;
+const HEIGHT = 1700;
+const COLS = [156, 508, 860, 1212, 1564, 1916, 2268];
+const ROWS = [146, 498, 850, 1202, 1554];
+const BODY_RADIUS = 11;
+
+const layout = [
+  ['optical', 'bookshop', 'planters', 'fountain', 'jewelry', 'records'],
+  ['tailor', 'cream', 'fountain', 'newstand', 'plants', 'gifts'],
+  ['arcade', 'kiosk', 'food', 'atrium', 'cafe', 'photos'],
+  ['home', 'planters', 'escalator', 'fountain', 'perfume', 'service']
+];
+const furniture = {
+  planters: [[62, 68, 150, 48], [62, 154, 150, 48]],
+  fountain: [[39, 39, 166, 166]],
+  newstand: [[38, 82, 168, 82]],
+  plants: [[80, 40, 84, 164]],
+  kiosk: [[32, 94, 180, 61]],
+  food: [[41, 36, 62, 61], [141, 36, 62, 61], [41, 147, 62, 61], [141, 147, 62, 61]],
+  atrium: [[31, 94, 181, 63]],
+  escalator: [[59, 33, 126, 178]]
+};
+const sectors = layout.flatMap((row, iy) => row.map((kind, ix) => {
+  const x = COLS[ix] + 54;
+  const y = ROWS[iy] + 54;
+  const pieces = furniture[kind];
+  const cover = pieces
+    ? pieces.map(([dx, dy, w, h]) => ({ x: x + dx, y: y + dy, w, h, kind }))
+    : [{ x, y, w: 244, h: 244, kind: 'shop' }];
+  return { x, y, w: 244, h: 244, kind, cover };
+}));
+const walls = [
+  { x: 0, y: 0, w: WIDTH, h: 62 },
+  { x: 0, y: HEIGHT - 62, w: WIDTH, h: 62 },
+  { x: 0, y: 62, w: 59, h: HEIGHT - 124 },
+  { x: WIDTH - 59, y: 62, w: 59, h: HEIGHT - 124 },
+  ...sectors.flatMap(sector => sector.cover)
+];
+const districts = [
+  { x: 356, y: 146, title: 'NORTH ARCADE', floor: '01' },
+  { x: 1212, y: 497, title: 'CENTRAL GALLERIA', floor: '02' },
+  { x: 2088, y: 146, title: 'EAST WALK', floor: '03' },
+  { x: 372, y: 1202, title: 'FOOD COURT', floor: '04' },
+  { x: 2086, y: 1202, title: 'SERVICE WAY', floor: '05' }
+];
+
+function districtAt({ x, y }) {
+  return districts.reduce((closest, district) =>
+    Math.hypot(x - district.x, y - district.y) < Math.hypot(x - closest.x, y - closest.y) ? district : closest
+  );
+}
+
+function collides(x, y) {
+  return walls.some(wall =>
+    x > wall.x - BODY_RADIUS && x < wall.x + wall.w + BODY_RADIUS &&
+    y > wall.y - BODY_RADIUS && y < wall.y + wall.h + BODY_RADIUS
+  );
+}
+
+function move(actor, dx, dy) {
+  if (!collides(actor.x + dx, actor.y)) actor.x += dx;
+  if (!collides(actor.x, actor.y + dy)) actor.y += dy;
+}
+
+function wallDistance(x, y, dx, dy, range) {
+  let distance = range;
+  for (const wall of walls) {
+    if ((!dx && (x < wall.x || x > wall.x + wall.w)) ||
+        (!dy && (y < wall.y || y > wall.y + wall.h))) continue;
+    const tx1 = dx ? (wall.x - x) / dx : -Infinity;
+    const tx2 = dx ? (wall.x + wall.w - x) / dx : Infinity;
+    const ty1 = dy ? (wall.y - y) / dy : -Infinity;
+    const ty2 = dy ? (wall.y + wall.h - y) / dy : Infinity;
+    const entry = Math.max(0, Math.min(tx1, tx2), Math.min(ty1, ty2));
+    const exit = Math.min(Math.max(tx1, tx2), Math.max(ty1, ty2));
+    if (entry <= exit && entry < distance) distance = entry;
+  }
+  return distance;
+}
+
+function lineOfSight(from, to) {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy);
+  return distance < 0.01 || wallDistance(from.x, from.y, dx / distance, dy / distance, distance) >= distance;
+}
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+return { WIDTH, HEIGHT, COLS, ROWS, BODY_RADIUS, sectors, walls, districts, districtAt, move, wallDistance, lineOfSight, seededRandom };
+})();
+modules.match = (() => {
+const { move, wallDistance, lineOfSight, COLS, ROWS, seededRandom } = modules.map;
+
+const TICK = 1 / 30;
+const RUN_SPEED = 86;
+const WIN_SCORE = 3;
+const ROUND_TIME = 90;
+const COUNTDOWN = 3;
+const MAX_VIEW = 880;
+const HEARING_RANGE = 600;
+const SHOT_RANGE = 720;
+const HIT_RADIUS = 13;
+const STILL = { x: 0, y: 0 };
+
+function loopAcross(x, y, w, h, backwards) {
+  const route = [[COLS[x], ROWS[y]], [COLS[x + w], ROWS[y]], [COLS[x + w], ROWS[y + h]], [COLS[x], ROWS[y + h]]];
+  return backwards ? route.reverse() : route;
+}
+
+function createCrowd(random, count = 52) {
+  return Array.from({ length: count }, (_, i) => {
+    const w = i % 5 === 0 ? 2 : 1;
+    const h = i % 7 === 0 ? 2 : 1;
+    const x = Math.floor(random() * (COLS.length - w));
+    const y = Math.floor(random() * (ROWS.length - h));
+    const route = loopAcross(x, y, w, h, i % 2);
+    const index = Math.floor(random() * 4);
+    const start = route[index];
+    const next = route[(index + 1) % 4];
+    const progress = random();
+    return {
+      id: i + 2, x: start[0] + (next[0] - start[0]) * progress, y: start[1] + (next[1] - start[1]) * progress,
+      route, next: (index + 1) % 4, pause: 0, dwell: 0.16 + Math.floor(random() * 4) * 0.19,
+      dir: Math.atan2(next[1] - start[1], next[0] - start[0]), moving: true, dead: false,
+      skin: Math.floor(random() * 8)
+    };
+  });
+}
+
+function advanceCrowd(crowd, dt) {
+  for (const actor of crowd) {
+    if (actor.dead) continue;
+    if (actor.pause > 0) {
+      actor.pause -= dt;
+      actor.moving = false;
+      continue;
+    }
+    const [x, y] = actor.route[actor.next];
+    const dx = x - actor.x;
+    const dy = y - actor.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= RUN_SPEED * dt) {
+      actor.x = x;
+      actor.y = y;
+      actor.next = (actor.next + 1) % actor.route.length;
+      actor.pause = actor.dwell;
+      actor.moving = false;
+    } else {
+      actor.dir = Math.atan2(dy, dx);
+      actor.x += dx / distance * RUN_SPEED * dt;
+      actor.y += dy / distance * RUN_SPEED * dt;
+      actor.moving = true;
+    }
+  }
+}
+
+function movement(value) {
+  return { x: Math.sign(Number(value?.x) || 0), y: Math.sign(Number(value?.y) || 0) };
+}
+
+function walk(actor, input, dt) {
+  const length = Math.hypot(input.x, input.y);
+  actor.moving = false;
+  if (length === 0) return;
+  const x = actor.x;
+  const y = actor.y;
+  actor.dir = Math.atan2(input.y, input.x);
+  move(actor, input.x / length * RUN_SPEED * dt, input.y / length * RUN_SPEED * dt);
+  actor.moving = x !== actor.x || y !== actor.y;
+}
+
+function traceShot(from, angle, targets) {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  let distance = wallDistance(from.x, from.y, dx, dy, SHOT_RANGE);
+  let hit = null;
+  for (const target of targets) {
+    if (target === from || target.dead) continue;
+    const ox = target.x - from.x;
+    const oy = target.y - from.y;
+    const forward = ox * dx + oy * dy;
+    const across = ox * dy - oy * dx;
+    if (forward < 0 || Math.abs(across) > HIT_RADIUS) continue;
+    const first = Math.max(0, forward - Math.sqrt(HIT_RADIUS ** 2 - across ** 2));
+    if (first < distance) {
+      hit = target;
+      distance = first;
+    }
+  }
+  return { hit, endX: from.x + dx * distance, endY: from.y + dy * distance };
+}
+
+class Match {
+  constructor(seed) {
+    this.random = seededRandom(seed);
+    this.score = [0, 0];
+    this.round = 0;
+    this.tick = 0;
+    this.shotId = 0;
+    this.startRound();
+  }
+
+  startRound() {
+    this.round++;
+    this.phase = 'countdown';
+    this.time = COUNTDOWN;
+    this.result = null;
+    this.shots = [];
+    this.crowd = createCrowd(this.random);
+    const first = Math.floor(this.random() * this.crowd.length);
+    const origin = this.crowd[first];
+    const spawns = this.crowd.filter(actor => actor !== origin)
+      .map(actor => ({ actor, distance: Math.hypot(actor.x - origin.x, actor.y - origin.y) }));
+    const covered = spawns.filter(({ actor, distance }) => distance >= 420 && !lineOfSight(origin, actor));
+    const nearby = covered.filter(({ distance }) => distance <= 780);
+    const pool = nearby.length ? nearby : covered;
+    const second = pool[Math.floor(this.random() * pool.length)]?.actor ??
+      spawns.reduce((best, spawn) => spawn.distance > best.distance ? spawn : best).actor;
+    this.crowd = this.crowd.filter(actor => actor !== origin && actor !== second);
+    this.players = [origin, second].map((actor, id) => ({
+      id, x: actor.x, y: actor.y, dir: actor.dir, moving: false, paused: false, skin: actor.skin,
+      dead: false, ammo: 1, input: STILL, sequence: -1, activity: this.tick, pendingShot: null, notice: null
+    }));
+    this.actors = [...this.crowd, ...this.players];
+    for (const actor of this.actors) actor.alias = Math.floor(this.random() * 4294967296);
+  }
+
+  input(slot, packet) {
+    if (packet?.round !== this.round || this.phase !== 'active') return;
+    const actor = this.players[slot];
+    if (!actor || !Number.isSafeInteger(packet.sequence) || packet.sequence <= actor.sequence) return;
+    actor.input = movement(packet);
+    actor.sequence = packet.sequence;
+    actor.activity = this.tick;
+    if (Number.isFinite(packet.shot) && actor.ammo && actor.pendingShot === null) actor.pendingShot = packet.shot;
+  }
+
+  endRound(winner, reason) {
+    if (winner !== null) this.score[winner]++;
+    this.result = { winner, reason };
+    this.phase = winner !== null && this.score[winner] >= WIN_SCORE ? 'finished' : 'intermission';
+    this.time = this.phase === 'finished' ? 0 : 4.5;
+  }
+
+  step() {
+    this.tick++;
+    this.shots = this.shots.filter(shot => this.tick - shot.tick <= 18);
+    if (this.phase === 'finished') return;
+    this.time -= TICK;
+    if (this.phase === 'intermission') {
+      if (this.time <= 0) this.startRound();
+      return;
+    }
+    advanceCrowd(this.crowd, TICK);
+    if (this.phase === 'countdown') {
+      if (this.time <= 0) {
+        this.phase = 'active';
+        this.time = ROUND_TIME;
+      }
+      return;
+    }
+    for (const actor of this.players) {
+      walk(actor, this.tick - actor.activity <= 12 ? actor.input : STILL, TICK);
+    }
+    const fired = this.players.filter(actor => actor.pendingShot !== null && actor.ammo);
+    const impacts = fired.map(actor => ({ actor, ...traceShot(actor, actor.pendingShot, this.actors) }));
+    for (const { actor, hit, endX, endY } of impacts) {
+      const shot = { id: ++this.shotId, tick: this.tick, slot: actor.id, x: actor.x, y: actor.y, endX, endY };
+      this.shots.push(shot);
+      actor.ammo = 0;
+      actor.pendingShot = null;
+      actor.notice = hit?.id >= 2 ? 'MANNEQUIN HIT' : hit ? null : 'SHOT MISSED';
+      if (hit) {
+        hit.dead = true;
+        hit.moving = false;
+      }
+    }
+    const [a, b] = this.players;
+    if (a.dead && b.dead) this.endRound(null, 'trade');
+    else if (a.dead || b.dead) this.endRound(a.dead ? 1 : 0, 'hit');
+    else if (!a.ammo && !b.ammo) this.endRound(null, 'empty');
+    else if (this.time <= 0) this.endRound(null, 'time');
+  }
+
+  view(slot) {
+    const self = this.players[slot];
+    const actors = this.actors.filter(actor =>
+      actor !== self && Math.hypot(actor.x - self.x, actor.y - self.y) <= MAX_VIEW && lineOfSight(self, actor)
+    );
+    return {
+      tick: this.tick, round: this.round, phase: this.phase,
+      time: Math.max(0, Math.round(this.time * 100) / 100),
+      score: [...this.score], result: this.result, ammo: self.ammo, notice: self.notice, sequence: self.sequence,
+      self: packActor(self),
+      actors: actors.map(packActor).sort((a, b) => a[0] - b[0]),
+      shots: this.shots.flatMap(shot => {
+        const own = shot.slot === slot;
+        const distance = Math.hypot(shot.x - self.x, shot.y - self.y);
+        const seen = own || lineOfSight(self, shot);
+        if (!own && distance > HEARING_RANGE) return [];
+        return [[shot.id, own, seen ? Math.round(shot.x) : null, seen ? Math.round(shot.y) : null,
+          seen ? Math.round(shot.endX) : null, seen ? Math.round(shot.endY) : null,
+          Math.round(distance), Math.sign(shot.x - self.x), seen, this.tick - shot.tick]];
+      })
+    };
+  }
+}
+
+// The second peer receives the same shape for every visible mannequin.
+// Mix IDs per round so the wire payload doesn't reserve obvious player identifiers.
+function packActor(actor) {
+  return [actor.alias, Math.round(actor.x * 10) / 10, Math.round(actor.y * 10) / 10,
+    Math.round(actor.dir * 100) / 100, actor.skin, Number(actor.moving), Number(actor.dead)];
+}
+
+return { TICK, RUN_SPEED, WIN_SCORE, ROUND_TIME, COUNTDOWN, MAX_VIEW, STILL, createCrowd, advanceCrowd, movement, walk, traceShot, Match };
+})();
+modules.render = (() => {
+const { HEIGHT, WIDTH, COLS, ROWS, districts, sectors, seededRandom } = modules.map;
+
+const INK = '#303937';
+const GREEN = '#4c6058';
+const RIMS = '#afb6a7';
+const IVORY = '#f0ede1';
+const SHADOW = '#666b59';
+const SHOP = {
+  optical: ['OPTICAL', '#b7bcae', '#607d78'], bookshop: ['PAPER & INK', '#bab39b', '#6e776c'],
+  records: ['HI-FI', '#b7aea0', '#76564b'], jewelry: ['GILT', '#c6bd9b', '#887456'],
+  tailor: ['FORMAL', '#bac1b4', '#64746b'], cream: ['SOFT SERVE', '#d5c2ad', '#ad7762'],
+  gifts: ['GIFTS', '#bfb2a4', '#7b625c'], arcade: ['TOKEN', '#a9b1ae', '#525e6b'],
+  cafe: ['CAFÉ', '#c8baa7', '#7b695b'], photos: ['PHOTO LAB', '#b3bab6', '#647379'],
+  home: ['HOME GOODS', '#b7bfac', '#63735b'], perfume: ['ESSENCE', '#ccbab1', '#856a6d'],
+  service: ['SERVICE', '#b8bcb9', '#64716d']
+};
+const SKINS = [
+  ['#34403a', '#68786e', '#dfcdb2'], ['#493e37', '#867c63', '#e4d5be'],
+  ['#4b4140', '#8c716a', '#d2bea4'], ['#354241', '#678381', '#e2d8c6'],
+  ['#39413f', '#a1a598', '#d9c6aa'], ['#433c37', '#b5a182', '#e4d2b9'],
+  ['#323b36', '#535e52', '#c7b498'], ['#424745', '#888d82', '#ddd2bd']
+];
+
+function tileRect(ctx, color, x, y, w, h) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.round(x), Math.round(y), w, h);
+}
+
+function lettering(ctx, label, x, y, size, color = INK, align = 'center') {
+  ctx.textAlign = align;
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  ctx.font = 'bold ' + size + 'px monospace';
+  ctx.fillText(label, x, y);
+}
+
+function quad(ctx, color, x, y, w, h, cut) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + cut, y);
+  ctx.lineTo(x + w - cut, y);
+  ctx.lineTo(x + w, y + cut);
+  ctx.lineTo(x + w, y + h - cut);
+  ctx.lineTo(x + w - cut, y + h);
+  ctx.lineTo(x + cut, y + h);
+  ctx.lineTo(x, y + h - cut);
+  ctx.lineTo(x, y + cut);
+  ctx.fill();
+}
+
+function plant(ctx, x, y, scale, random) {
+  const s = scale;
+  quad(ctx, '#3e4f44', x - 14 * s, y - 13 * s, 28 * s, 26 * s, 5 * s);
+  const shades = ['#4f644f', '#6e8062', '#87916c', '#9b9d74', '#465a48'];
+  for (let i = 0; i < 17; i++) {
+    const dx = (random() - 0.5) * 23 * s;
+    const dy = (random() - 0.5) * 22 * s;
+    tileRect(ctx, shades[i % shades.length], x + dx, y + dy, Math.ceil((3 + random() * 5) * s), Math.ceil(4 * s));
+  }
+}
+
+function plinth(ctx, x, y, w, h, trim, top) {
+  tileRect(ctx, '#8c8c7547', x + 7, y + 9, w, h);
+  tileRect(ctx, INK, x, y, w, h);
+  tileRect(ctx, trim, x + 2, y + 2, w - 4, h - 8);
+  tileRect(ctx, '#ffffff80', x + 3, y + 2, w - 6, 2);
+  tileRect(ctx, top, x + 5, y + 5, w - 10, h - 13);
+  tileRect(ctx, SHADOW, x + 3, y + h - 6, w - 6, 3);
+}
+
+function planter(ctx, piece, random) {
+  const { x, y, w, h } = piece;
+  plinth(ctx, x, y, w, h, '#c0c1a8', '#626650');
+  const columns = Math.max(1, Math.floor(w / 33));
+  const rows = Math.max(1, Math.floor(h / 33));
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < columns; col++) {
+      plant(ctx, x + (col + 0.55) * w / columns, y + (row + 0.45) * h / rows, 1.05, random);
+    }
+  }
+}
+
+function shop(ctx, sector, random) {
+  const { x, y, w, h, kind } = sector;
+  const [label, floor, accent] = SHOP[kind];
+  tileRect(ctx, '#777a6557', x + 8, y + 10, w + 5, h + 5);
+  tileRect(ctx, INK, x, y, w, h);
+  tileRect(ctx, IVORY, x + 3, y + 3, w - 6, h - 6);
+  tileRect(ctx, accent, x + 7, y + 7, w - 14, h - 14);
+  tileRect(ctx, floor, x + 11, y + 11, w - 22, h - 22);
+  for (let i = 12; i < w - 18; i += 15) tileRect(ctx, '#45433714', x + i, y + 11, 1, h - 22);
+  const rug = kind === 'arcade' ? '#777c80' : '#655d4828';
+  tileRect(ctx, rug, x + 46, y + 44, 151, 145);
+  tileRect(ctx, '#ffffff30', x + 48, y + 46, 147, 2);
+  tileRect(ctx, '#ffffff30', x + 48, y + 185, 147, 2);
+  for (let i = 0; i < 5; i++) {
+    const px = x + 28 + i * 42;
+    plinth(ctx, px, y + 22, 30, 22, accent, '#d1c7ad');
+    tileRect(ctx, ['#8c755e', '#667863', '#a58e73'][i % 3], px + 8, y + 29, 14, 5);
+  }
+  for (let i = 0; i < 3; i++) {
+    const px = x + 56 + i * 53;
+    plinth(ctx, px, y + 70, 29, 79, accent, '#dfd5bc');
+    for (let j = 0; j < 5; j++) {
+      tileRect(ctx, ['#f0e6cc', accent, '#b49177'][Math.floor(random() * 3)], px + 7, y + 79 + j * 11, 15, 6);
+    }
+  }
+  for (const offset of [26, 211]) {
+    plant(ctx, x + offset, y + 171, 0.8, random);
+    for (let j = 0; j < 3; j++) tileRect(ctx, accent, x + offset - 6, y + 67 + j * 24, 12, 15);
+  }
+  tileRect(ctx, '#252e2b', x + 5, y + h - 37, w - 10, 31);
+  tileRect(ctx, accent, x + 7, y + h - 35, w - 14, 3);
+  tileRect(ctx, '#434e44', x + 9, y + h - 9, w - 18, 5);
+  for (const offset of [22, w - 26]) tileRect(ctx, '#cec3a1', x + offset, y + h - 23, 4, 4);
+  lettering(ctx, label, x + w / 2, y + h - 21, 14, '#f2ecda');
+  for (const [px, py] of [[x, y], [x + w - 7, y], [x, y + h - 7], [x + w - 7, y + h - 7]]) {
+    tileRect(ctx, INK, px, py, 7, 7);
+    tileRect(ctx, RIMS, px + 2, py + 2, 3, 3);
+  }
+}
+
+function fountain(ctx, { x, y, w, h }, random) {
+  quad(ctx, '#90968050', x + 7, y + 9, w, h, 22);
+  quad(ctx, '#546058', x, y, w, h, 25);
+  quad(ctx, '#c1c5af', x + 3, y + 3, w - 6, h - 6, 23);
+  quad(ctx, '#ece8d2', x + 6, y + 6, w - 12, h - 12, 20);
+  quad(ctx, '#8f9c8d', x + 15, y + 15, w - 30, h - 30, 17);
+  quad(ctx, '#7faaa0', x + 19, y + 19, w - 38, h - 38, 15);
+  for (let i = 0; i < 44; i++) {
+    tileRect(ctx, i % 3 ? '#b6c7b7' : '#63968d', x + 32 + random() * 100, y + 31 + random() * 98, 5 + Math.floor(random() * 8), 2);
+  }
+  quad(ctx, '#58786f', x + 52, y + 55, 62, 60, 14);
+  quad(ctx, '#c5ccb9', x + 60, y + 61, 46, 46, 10);
+  quad(ctx, '#779a89', x + 72, y + 70, 23, 25, 6);
+  tileRect(ctx, '#f3eedb', x + 80, y + 74, 6, 13);
+  tileRect(ctx, '#e0e8d6', x + 75, y + 78, 16, 4);
+}
+
+function feature(ctx, sector, random) {
+  const { kind, x, y } = sector;
+  tileRect(ctx, '#b7b9a92c', x + 5, y + 5, 234, 234);
+  ctx.strokeStyle = '#a7ac965c';
+  ctx.setLineDash([7, 5]);
+  ctx.strokeRect(x + 4.5, y + 4.5, 235, 235);
+  ctx.setLineDash([]);
+  for (const piece of sector.cover) {
+    const { x, y, w, h } = piece;
+    if (kind === 'fountain') fountain(ctx, piece, random);
+    else if (kind === 'planters' || kind === 'plants') planter(ctx, piece, random);
+    else if (kind === 'food') {
+      plinth(ctx, x, y, w, h, '#9a8370', '#d9c3a4');
+      for (const xx of [x + 9, x + w - 20]) {
+        for (const yy of [y + 9, y + h - 24]) tileRect(ctx, '#a17f68', xx, yy, 11, 11);
+      }
+      tileRect(ctx, '#f2e4ce', x + 24, y + 22, 14, 12);
+    } else if (kind === 'escalator') {
+      plinth(ctx, x, y, w, h, '#858c83', '#5a625e');
+      tileRect(ctx, '#c5c6ac', x + w / 2 - 3, y + 5, 6, h - 13);
+      for (let p = 11; p < h - 10; p += 9) {
+        tileRect(ctx, '#a1a598', x + 10, y + p, w - 20, 2);
+      }
+      lettering(ctx, '↑      ↓', x + w / 2, y + h / 2, 14, '#eee9d8');
+    } else {
+      plinth(ctx, x, y, w, h, '#9aa493', '#d9d8c4');
+      tileRect(ctx, GREEN, x + 7, y + h - 25, w - 14, 18);
+      lettering(ctx, { kiosk: 'DIRECTORY', newstand: 'NEWS / MAGAZINES', atrium: 'GALLERIA' }[kind], x + w / 2, y + h - 16, 11, IVORY);
+      for (let p = 13; p < w - 20; p += 22) tileRect(ctx, ['#a8a589', '#82988c', '#ccb693'][Math.floor(random() * 3)], x + p, y + 11, 15, 15);
+    }
+  }
+}
+
+function mallFloor() {
+  const map = document.createElement('canvas');
+  map.width = WIDTH;
+  map.height = HEIGHT;
+  const ctx = map.getContext('2d', { alpha: false });
+  const random = seededRandom(785199);
+  const colors = ['#ebe8dc', '#e9e7db', '#e5e4d7', '#efebdf', '#eeebe1', '#e7e6dc'];
+  for (let y = 0; y < HEIGHT; y += 32) {
+    for (let x = 0; x < WIDTH; x += 32) {
+      tileRect(ctx, colors[Math.floor(random() * colors.length)], x, y, 32, 32);
+      tileRect(ctx, '#cdcdbb', x, y, 32, 1);
+      tileRect(ctx, '#d2d1c1', x, y, 1, 32);
+      for (let i = 0; i < 4; i++) {
+        tileRect(ctx, i % 2 ? '#ffffef93' : '#888b7146', x + 2 + random() * 28, y + 2 + random() * 28, i % 2 ? 3 : 2, 1);
+      }
+    }
+  }
+  for (const x of COLS) {
+    for (const offset of [-43, 41]) {
+      tileRect(ctx, '#b3bcab', x + offset, 62, 2, HEIGHT - 124);
+      for (let y = 82; y < HEIGHT - 68; y += 24) tileRect(ctx, '#78918787', x + offset, y, 2, 9);
+    }
+  }
+  for (const y of ROWS) {
+    for (const offset of [-43, 41]) {
+      tileRect(ctx, '#b3bcab', 59, y + offset, WIDTH - 118, 2);
+      for (let x = 65; x < WIDTH - 66; x += 24) tileRect(ctx, '#78918787', x, y + offset, 9, 2);
+    }
+  }
+  for (const y of ROWS) {
+    for (const x of COLS) {
+      quad(ctx, '#aeb7a7', x - 20, y - 20, 40, 40, 9);
+      quad(ctx, '#e2e0d2', x - 16, y - 16, 32, 32, 7);
+      quad(ctx, '#89998a', x - 9, y - 9, 18, 18, 6);
+      tileRect(ctx, '#e8e7d7', x - 2, y - 2, 4, 4);
+    }
+  }
+  for (const district of districts) {
+    const x = district.title === 'CENTRAL GALLERIA' ? district.x + 108 : district.x;
+    lettering(ctx, district.title, x, district.y - 19, 12, '#727e70');
+    lettering(ctx, 'LEVEL / ' + district.floor, x, district.y - 5, 8, '#909b87');
+  }
+  for (const sector of sectors) {
+    if (SHOP[sector.kind]) shop(ctx, sector, random);
+    else feature(ctx, sector, random);
+  }
+  tileRect(ctx, '#343d38', 0, 0, WIDTH, 58);
+  tileRect(ctx, '#343d38', 0, HEIGHT - 58, WIDTH, 58);
+  tileRect(ctx, '#434e45', 0, 58, 55, HEIGHT - 116);
+  tileRect(ctx, '#434e45', WIDTH - 55, 58, 55, HEIGHT - 116);
+  ctx.strokeStyle = '#a7ae99';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(57, 59, WIDTH - 114, HEIGHT - 118);
+  for (let x = 85; x < WIDTH - 90; x += 64) {
+    tileRect(ctx, '#59675f', x, 20, 44, 16);
+    tileRect(ctx, '#b8c2ab', x + 4, 23, 36, 2);
+    tileRect(ctx, '#59675f', x, HEIGHT - 36, 44, 16);
+  }
+  return map;
+}
+
+function mannequin(ctx, actor, clock) {
+  const [id, x, y, dir, skin, moving, dead] = actor;
+  const [edge, fabric, head] = SKINS[skin];
+  const phase = Math.floor(clock * 11 + id % 97);
+  const gait = moving ? [0, 3, 5, 1, -2, -5, -3, 0][phase % 8] : 0;
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.rotate(dir + (dead ? 0.52 : 0));
+  if (dead) ctx.scale(1.28, 0.7);
+  tileRect(ctx, '#292d2550', -10, -9, 27, 22);
+  tileRect(ctx, edge, -10 - gait, -7, 9, 5);
+  tileRect(ctx, edge, -10 + gait, 3, 9, 5);
+  quad(ctx, '#292d2a', -7, -11, 16, 22, 4);
+  quad(ctx, fabric, -6, -9, 14, 18, 3);
+  tileRect(ctx, '#f4efc530', -4, -8, 9, 2);
+  tileRect(ctx, '#20281f50', -3, 6, 7, 2);
+  tileRect(ctx, edge, -7, -6, 4, 12);
+  tileRect(ctx, head, -2 + gait, -10, 5, 3);
+  tileRect(ctx, head, -2 - gait, 8, 5, 3);
+  quad(ctx, '#49463b', 1, -7, 15, 14, 3);
+  quad(ctx, head, 2, -6, 13, 12, 3);
+  tileRect(ctx, '#f7e9c777', 7, -5, 4, 2);
+  ctx.restore();
+}
+
+function drawShot(ctx, shot, clock) {
+  const age = Math.max(0, clock - shot.at);
+  if (!shot.seen || age > 0.33) return;
+  const fade = Math.max(0, 1 - age * 7);
+  const angle = Math.atan2(shot.endY - shot.y, shot.endX - shot.x);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  const length = Math.hypot(shot.endX - shot.x, shot.endY - shot.y);
+  const muzzle = Math.min(12, length * 0.5);
+  const x = shot.x + dx * muzzle;
+  const y = shot.y + dy * muzzle;
+  ctx.globalAlpha = fade;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(shot.endX, shot.endY);
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = '#ab5b3c';
+  ctx.stroke();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#fff0a9';
+  ctx.stroke();
+  if (age < 0.095) {
+    quad(ctx, '#d58142', x - 9, y - 9, 18, 18, 5);
+    quad(ctx, '#fff4b8', x - 5, y - 5, 10, 10, 3);
+  }
+  ctx.globalAlpha = (1 - age / 0.33) * 0.8;
+  for (let i = -2; i <= 2; i++) {
+    const distance = age * (26 + (i + 2) * 13);
+    const sparkAngle = angle + Math.PI + i * 0.43;
+    tileRect(ctx, i % 2 === 0 ? '#efc280' : '#a56f4e',
+      shot.endX + Math.cos(sparkAngle) * distance, shot.endY + Math.sin(sparkAngle) * distance, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function reticle(ctx, x, y, loaded, scale) {
+  const arm = 10 * scale;
+  const gap = 4 * scale;
+  ctx.beginPath();
+  ctx.moveTo(x - arm, y);
+  ctx.lineTo(x - gap, y);
+  ctx.moveTo(x + gap, y);
+  ctx.lineTo(x + arm, y);
+  ctx.moveTo(x, y - arm);
+  ctx.lineTo(x, y - gap);
+  ctx.moveTo(x, y + gap);
+  ctx.lineTo(x, y + arm);
+  ctx.lineWidth = 3 * scale;
+  ctx.strokeStyle = '#171e1b';
+  ctx.stroke();
+  ctx.lineWidth = 1.3 * scale;
+  ctx.strokeStyle = loaded ? '#fbf4d4' : '#e7a88b';
+  ctx.stroke();
+}
+
+class MallRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.map = mallFloor();
+    this.camera = { x: 1160, y: 553 };
+    this.zoom = 1;
+    this.offset = { x: 0, y: 0 };
+  }
+
+  resize() {
+    const w = Math.max(1, Math.round(this.canvas.clientWidth * 0.67));
+    const h = Math.max(1, Math.round(this.canvas.clientHeight * 0.67));
+    if (w !== this.canvas.width || h !== this.canvas.height) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+  }
+
+  screenPoint(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: (clientX - rect.left) * this.canvas.width / rect.width, y: (clientY - rect.top) * this.canvas.height / rect.height };
+  }
+
+  worldPoint(clientX, clientY) {
+    const { x, y } = this.screenPoint(clientX, clientY);
+    return { x: (x - this.offset.x) / this.zoom, y: (y - this.offset.y) / this.zoom };
+  }
+
+  draw({ actors, self = null, shots = [], clock, dt, pointer = null, loaded = false, reduced = false }) {
+    this.resize();
+    const { width, height } = this.canvas;
+    const ctx = this.ctx;
+    const portrait = height > width * 1.1;
+    this.zoom = Math.max(width / (self ? 730 : 1240), height / (self ? (portrait ? 550 : 480) : 780));
+    const halfW = width / this.zoom / 2;
+    const halfH = height / this.zoom / 2;
+    const aim = pointer && this.screenPoint(pointer.x, pointer.y);
+    const leadX = aim ? (aim.x / width - 0.5) * 57 : self?.[5] ? Math.cos(self[3]) * 17 : 0;
+    const leadY = aim ? (aim.y / height - 0.5) * 57 : self?.[5] ? Math.sin(self[3]) * 17 : 0;
+    const targetX = self ? self[1] + (reduced ? 0 : leadX) : 1165 + (reduced ? 0 : Math.sin(clock / 10) * 26);
+    const targetY = self ? self[2] + (reduced ? 0 : leadY) : 590 + (reduced ? 0 : Math.cos(clock / 14) * 19);
+    const speed = dt === 0 ? 1 : 1 - Math.exp(-dt * 9);
+    this.camera.x += (Math.max(halfW, Math.min(WIDTH - halfW, targetX)) - this.camera.x) * speed;
+    this.camera.y += (Math.max(halfH, Math.min(HEIGHT - halfH, targetY)) - this.camera.y) * speed;
+
+    let impulse = 0;
+    for (const shot of shots) {
+      const decay = Math.max(0, 1 - (clock - shot.at) * 6);
+      const strength = shot.own ? 1 : Math.max(0, 1 - shot.distance / 410) * (shot.seen ? 0.8 : 0.35);
+      impulse = Math.max(impulse, decay * strength);
+    }
+    const recoil = reduced ? 0 : impulse * 4 * this.zoom;
+    const offsetX = Math.round(width / 2 - this.camera.x * this.zoom + Math.sin(clock * 87) * recoil);
+    const offsetY = Math.round(height / 2 - this.camera.y * this.zoom + Math.cos(clock * 73) * recoil * 0.65);
+    this.offset = { x: offsetX, y: offsetY };
+    ctx.setTransform(this.zoom, 0, 0, this.zoom, offsetX, offsetY);
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#222923';
+    ctx.fillRect(-offsetX / this.zoom, -offsetY / this.zoom, width / this.zoom, height / this.zoom);
+    ctx.drawImage(this.map, 0, 0);
+    const visible = actors.filter(a => Math.abs(a[1] - this.camera.x) < halfW + 35 && Math.abs(a[2] - this.camera.y) < halfH + 35);
+    if (self) visible.push(self);
+    visible.sort((a, b) => a[2] - b[2]);
+    for (const actor of visible) mannequin(ctx, actor, clock);
+    if (self && !self[6]) {
+      const y = self[2] - 21;
+      ctx.fillStyle = '#f4f0da';
+      ctx.beginPath();
+      ctx.moveTo(self[1] - 5, y - 5);
+      ctx.lineTo(self[1] + 5, y - 5);
+      ctx.lineTo(self[1], y + 1);
+      ctx.fill();
+      tileRect(ctx, '#475548', self[1] - 5, y - 6, 10, 2);
+    }
+    for (const shot of shots) drawShot(ctx, shot, clock);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const lightX = self ? self[1] * this.zoom + offsetX : width * 0.56;
+    const lightY = self ? self[2] * this.zoom + offsetY : height * 0.48;
+    const radius = Math.hypot(width, height) * 0.62;
+    const falloff = ctx.createRadialGradient(lightX, lightY, Math.min(width, height) * 0.17, lightX, lightY, radius);
+    falloff.addColorStop(0, '#26351200');
+    falloff.addColorStop(0.6, self ? '#17241845' : '#17241829');
+    falloff.addColorStop(1, self ? '#142018b4' : '#14201886');
+    ctx.fillStyle = falloff;
+    ctx.fillRect(0, 0, width, height);
+    if (impulse > 0 && !reduced) {
+      const flash = ctx.createRadialGradient(lightX, lightY, 0, lightX, lightY, radius);
+      flash.addColorStop(0, '#ffe3a44a');
+      flash.addColorStop(0.66, '#e5a26a09');
+      flash.addColorStop(1, '#b6543d45');
+      ctx.fillStyle = flash;
+      ctx.globalAlpha = impulse;
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalAlpha = 1;
+    }
+    if (aim) reticle(ctx, aim.x, aim.y, loaded, width / this.canvas.clientWidth);
+  }
+}
+
+return { MallRenderer };
+})();
+modules.practice = (() => {
+const { COLS, ROWS, lineOfSight } = modules.map;
+const { traceShot } = modules.match;
+
+function nearest(values, value) {
+  return values.reduce((best, item, index) =>
+    Math.abs(item - value) < Math.abs(values[best] - value) ? index : best, 0);
+}
+
+class PracticeVisitor {
+  step(match) {
+    if (match.phase !== 'active') return;
+    const self = match.players[1];
+    if (this.round !== match.round) {
+      this.round = match.round;
+      this.expectation = new Map();
+      this.waypoint = this.nextWaypoint(self);
+      this.restUntil = match.tick + 20;
+      this.target = null;
+    }
+    if (match.tick % 6 === 0) this.observe(match, self);
+    const target = this.target;
+    const bearing = target ? Math.atan2(target.y - self.y, target.x - self.x) : null;
+    const takeShot = self.ammo && target && target.suspicion > 1.25 && target.distance < 335 &&
+      traceShot(self, bearing, match.actors).hit?.alias === target.alias;
+
+    let dx = 0;
+    let dy = 0;
+    const destination = target && target.suspicion > 0.65 && target.distance > 115 && self.ammo
+      ? target : this.waypoint;
+    if (match.tick >= this.restUntil) {
+      dx = Math.abs(destination.x - self.x) > 3 ? Math.sign(destination.x - self.x) : 0;
+      dy = Math.abs(destination.y - self.y) > 3 ? Math.sign(destination.y - self.y) : 0;
+      if (self.x === this.lastX && self.y === this.lastY && destination !== this.waypoint) {
+        this.target = null;
+        this.waypoint = this.nextWaypoint(self, true);
+      }
+      if ((!dx && !dy) || self.x === this.lastX && self.y === this.lastY && match.tick % 20 === 0) {
+        this.waypoint = this.nextWaypoint(self, true);
+        this.restUntil = match.tick + 8 + Math.floor(Math.random() * 26);
+      }
+    }
+    this.lastX = self.x;
+    this.lastY = self.y;
+    match.input(1, { round: match.round, sequence: match.tick, x: dx, y: dy, shot: takeShot ? bearing : null });
+  }
+
+  nextWaypoint(actor, onward = false) {
+    let i = nearest(COLS, actor.x);
+    let j = nearest(ROWS, actor.y);
+    if (onward && Math.abs(COLS[i] - actor.x) < 6 && Math.abs(ROWS[j] - actor.y) < 6) {
+      const options = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]
+        .filter(([x, y]) => COLS[x] !== undefined && ROWS[y] !== undefined);
+      [i, j] = options[Math.floor(Math.random() * options.length)];
+    }
+    return { x: COLS[i], y: ROWS[j] };
+  }
+
+  observe(match, self) {
+    this.target = null;
+    for (const actor of match.actors) {
+      if (actor === self || actor.dead) continue;
+      const distance = Math.hypot(actor.x - self.x, actor.y - self.y);
+      if (distance > 520 || !lineOfSight(self, actor)) continue;
+      const prior = this.expectation.get(actor.alias);
+      const besideLane = Math.min(...COLS.map(x => Math.abs(x - actor.x)),
+        ...ROWS.map(y => Math.abs(y - actor.y))) < 13;
+      const diagonal = actor.moving && Math.abs(Math.sin(actor.dir * 2)) > 0.5;
+      const abruptTurn = prior && actor.moving && prior.moving &&
+        Math.cos(actor.dir - prior.dir) < 0.5 && (!besideLane || Math.cos(actor.dir - prior.dir) < -0.9);
+      const stoppedOffCorner = prior && !actor.moving && !prior.moving &&
+        (!COLS.some(x => Math.abs(x - actor.x) < 12) || !ROWS.some(y => Math.abs(y - actor.y) < 12));
+      const anomaly = diagonal || abruptTurn || stoppedOffCorner || !besideLane;
+      const suspicion = Math.max(0, Math.min(3, (prior?.suspicion ?? 0) + (anomaly ? 0.22 : -0.09)));
+      const observation = { x: actor.x, y: actor.y, dir: actor.dir, moving: actor.moving, alias: actor.alias, distance, suspicion };
+      this.expectation.set(actor.alias, observation);
+      if (suspicion > (this.target?.suspicion ?? 0)) this.target = observation;
+    }
+  }
+}
+
+return { PracticeVisitor };
+})();
+modules.audio = (() => {
+class MallAudio {
+  enabled = true;
+  strides = new Map();
+  lastPulse = 0;
+
+  activate() {
+    if (!this.enabled) return;
+    if (!this.context) {
+      const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+      if (!Audio) return;
+      this.context = new Audio();
+      this.noise = this.context.createBuffer(1, this.context.sampleRate * 0.24, this.context.sampleRate);
+      const samples = this.noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    this.context.resume().catch(() => {});
+  }
+
+  playShot({ distance, side, seen }) {
+    const volume = Math.max(0.016, 0.36 * (1 - distance / 680) * (seen ? 1 : 0.56));
+    const pan = Math.min(0.85, distance / 280) * side;
+    this.playNoise(seen ? 6200 : 850, volume, 0.22, pan);
+    this.playTone(110, 41, volume * 0.52, 0.17, pan);
+  }
+
+  footsteps(self, actors, clock) {
+    if (!this.enabled || this.context?.state !== 'running') return;
+    const nearby = [];
+    for (const actor of [self, ...actors]) {
+      if (!actor[5] || actor[6]) continue;
+      const dx = actor[1] - self[1];
+      const distance = Math.hypot(dx, actor[2] - self[2]);
+      if (distance < 145) nearby.push({ actor, dx, distance });
+    }
+    nearby.sort((a, b) => a.distance - b.distance);
+    const strides = new Map();
+    for (const { actor, dx, distance } of nearby.slice(0, 3)) {
+      const id = actor[0];
+      const stride = Math.floor((clock * 11 + id % 97 + 2) / 4);
+      if (this.strides.has(id) && this.strides.get(id) !== stride) {
+        const volume = 0.12 * (1 - distance / 153);
+        const pan = dx / 172;
+        this.playNoise(800 + actor[4] * 130, volume, 0.053, pan);
+        this.playTone(168, 98, volume * 0.43, 0.05, pan);
+      }
+      strides.set(id, stride);
+    }
+    this.strides = strides;
+  }
+
+  pulse(clock, time) {
+    if (!this.enabled || this.context?.state !== 'running') return;
+    if (clock - this.lastPulse < 0.47 + time * 0.042) return;
+    this.lastPulse = clock;
+    this.playTone(69, 49, 0.065, 0.24, 0);
+  }
+
+  channel(volume, duration, panValue) {
+    const ctx = this.context;
+    const time = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0.002, volume), time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+    const pan = panValue ? ctx.createStereoPanner?.() : null;
+    if (pan) {
+      pan.pan.value = panValue;
+      gain.connect(pan).connect(ctx.destination);
+    } else {
+      gain.connect(ctx.destination);
+    }
+    return gain;
+  }
+
+  playNoise(cutoff, volume, duration, pan) {
+    const ctx = this.context;
+    if (!this.enabled || !ctx || ctx.state !== 'running') return;
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = cutoff;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noise;
+    source.connect(lowpass).connect(this.channel(volume, duration, pan));
+    source.start();
+    source.stop(ctx.currentTime + duration);
+  }
+
+  playTone(from, to, volume, duration, pan) {
+    const ctx = this.context;
+    if (!this.enabled || !ctx || ctx.state !== 'running') return;
+    const time = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.frequency.setValueAtTime(from, time);
+    osc.frequency.exponentialRampToValueAtTime(to, time + duration);
+    osc.connect(this.channel(volume, duration, pan));
+    osc.start(time);
+    osc.stop(time + duration);
+  }
+}
+
+return { MallAudio };
+})();
+modules.network = (() => {
+const APP = 'nealsharma/after-hours-mall-v1';
+const VERSION = 1;
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CDN = 'https://esm.sh/trystero@0.27.0?bundle&target=es2022';
+
+function generateCode() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => ALPHABET[byte % ALPHABET.length]).join('');
+}
+
+function cleanCode(value) {
+  return String(value).toUpperCase().replace(/[\s-]/g, '');
+}
+
+function validCode(value) {
+  return value.length === 8 && [...value].every(letter => ALPHABET.includes(letter));
+}
+
+async function loadTrystero() {
+  if (!globalThis.RTCPeerConnection || !globalThis.crypto?.subtle) {
+    throw new Error('Online play needs a WebRTC browser on HTTPS or localhost.');
+  }
+  let timer;
+  try {
+    return await Promise.race([
+      import(CDN),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Timed out')), 9500);
+      })
+    ]);
+  } catch {
+    throw new Error('The Trystero library could not load. Check your internet connection and try again.');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function connect(code, host, events, signal) {
+  const { joinRoom } = await loadTrystero();
+  if (signal.aborted) return null;
+  const room = joinRoom({ appId: APP, password: code, identity: 'none', maxUsers: 2 }, 'mall-' + code);
+  return new RoomLink(room, host, events);
+}
+
+class RoomLink {
+  constructor(room, host, events) {
+    this.room = room;
+    this.host = host;
+    this.events = events;
+    this.peer = null;
+    this.candidates = new Set();
+    this.disposing = false;
+    this.action = room.makeAction('after-hours-v1');
+    this.unsub = [
+      this.action.onMessage((data, { peerId }) => this.receive(data, peerId)),
+      room.onPeerLeave(({ peerId }) => this.peerLeft(peerId)),
+      room.onError(error => this.roomError(error)),
+      room.onPeerJoin(({ peerId }) => this.peerFound(peerId), { replay: true })
+    ];
+    this.discovery = !host ? setInterval(() => {
+      if (!this.peer) for (const peerId of this.candidates) this.send({ type: 'hello' }, peerId);
+    }, 950) : null;
+  }
+
+  peerFound(peerId) {
+    this.candidates.add(peerId);
+    if (this.host || this.peer) return;
+    this.send({ type: 'hello' }, peerId);
+    this.events.message('Peer found. Waiting for the host…');
+  }
+
+  peerLeft(peerId) {
+    this.candidates.delete(peerId);
+    if (peerId !== this.peer) return;
+    this.peer = null;
+    this.events.left();
+  }
+
+  roomError(error) {
+    if (this.disposing) return;
+    if (error.code === 'room-full' && !this.peer && !this.host) {
+      this.events.message('This room already has two players.');
+    } else if (error.code === 'relay-failed' && !this.peer) {
+      this.events.message('No signaling relay could be reached. Check your connection.');
+    } else if (error.code === 'peer-connect-failed' && !this.peer) {
+      this.events.message('The browsers could not connect. Try another network.');
+    } else if (error.code === 'identity-failed') {
+      this.events.message('This browser could not initialize a private room.');
+    }
+  }
+
+  receive(data, peerId) {
+    if (this.disposing || !data || data.v !== VERSION) return;
+    if (this.host && data.type === 'hello') {
+      if (this.peer && this.peer !== peerId) return;
+      const first = !this.peer;
+      this.peer = peerId;
+      this.send({ type: 'welcome' });
+      if (first) this.events.paired();
+      return;
+    }
+    if (!this.host && data.type === 'welcome' && !this.peer) {
+      this.peer = peerId;
+      this.events.paired();
+      return;
+    }
+    if (this.peer === peerId) this.events.receive(data);
+  }
+
+  send(data, peerId = this.peer) {
+    if (!peerId || this.disposing) return Promise.resolve();
+    return this.action.send({ ...data, v: VERSION }, { target: peerId }).catch(() => {});
+  }
+
+  async leave() {
+    this.disposing = true;
+    clearInterval(this.discovery);
+    for (const unsubscribe of this.unsub) unsubscribe();
+    await this.room.leave();
+  }
+}
+
+return { generateCode, cleanCode, validCode, connect };
+})();
+modules.game = (() => {
+const { districtAt, seededRandom } = modules.map;
+const { ROUND_TIME, TICK, WIN_SCORE, Match, advanceCrowd, createCrowd, walk } = modules.match;
+const { MallRenderer } = modules.render;
+const { PracticeVisitor } = modules.practice;
+const { MallAudio } = modules.audio;
+const { cleanCode, connect, generateCode, validCode } = modules.network;
+
+const $ = id => document.getElementById(id);
+const canvas = $('mall');
+const renderer = new MallRenderer(canvas);
+const audio = new MallAudio();
+const preview = createCrowd(seededRandom(1827), 78);
+const keys = new Set();
+const touch = matchMedia('(pointer: coarse)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let joystick = { x: 0, y: 0 };
+let pointer = null;
+let drawnSelf = null;
+let room = null;
+let match = null;
+let practice = null;
+let view = null;
+let slot = 0;
+let sequence = 0;
+let shoot = null;
+let shotPending = false;
+let predicted = null;
+let previous = null;
+let lastShot = 0;
+let effects = [];
+let snapshotAt = 0;
+let inputBusy = false;
+let nextSnapshot = 0;
+let lastHostSnapshot = 0;
+let announcementKey = '';
+let lastFrame = performance.now();
+let lastTick = lastFrame;
+let accumulator = 0;
+let snapCamera = false;
+
+const pips = [$('you-pips'), $('opp-pips')].map(group => Array.from({ length: WIN_SCORE }, () => {
+  const node = document.createElement('i');
+  group.append(node);
+  return node;
+}));
+
+function showHome(message = '') {
+  $('home-status').textContent = message;
+  $('home-status').hidden = !message;
+  $('menu').hidden = false;
+  $('room-panel').hidden = true;
+}
+
+function stateOfRoom(message) {
+  if (!room) return;
+  if (message !== undefined) room.status = message;
+  $('room-status').textContent = room.status;
+  $('your-seat').textContent = room.localReady ? 'READY' : 'IN ROOM';
+  $('peer-seat').textContent = room.remoteReady ? 'READY' : room.paired ? 'IN ROOM' : 'EMPTY';
+  $('ready').disabled = !room.paired || room.localReady;
+  $('ready').firstChild.textContent = room.localReady ? 'Waiting for opponent ' : 'Ready up ';
+}
+
+async function openRoom(code, host) {
+  if (room) return;
+  audio.activate();
+  const session = {
+    code, host, link: null, status: host ? 'Opening your room…' : 'Looking for the host…',
+    localReady: false, remoteReady: false, paired: false, active: false,
+    localAgain: false, remoteAgain: false, controller: new AbortController()
+  };
+  room = session;
+  slot = host ? 0 : 1;
+  $('display-code').textContent = code.slice(0, 4) + '-' + code.slice(4);
+  $('copy').firstChild.textContent = 'Copy invite ';
+  $('menu').hidden = true;
+  $('room-panel').hidden = false;
+  stateOfRoom();
+  const current = callback => (...args) => {
+    if (room === session) callback(...args);
+  };
+  try {
+    session.link = await connect(code, host, {
+      paired: current(() => {
+        room.paired = true;
+        clearTimeout(room.wait);
+        stateOfRoom('Opponent connected.');
+      }),
+      left: current(peerLeft),
+      message: current(stateOfRoom),
+      receive: current(receive)
+    }, session.controller.signal);
+    if (room !== session) {
+      await session.link?.leave();
+      return;
+    }
+    stateOfRoom(host ? 'Share the invite or room code with your opponent.' : 'Looking for the host…');
+    if (!host) session.wait = setTimeout(current(() => {
+      if (!room.paired) stateOfRoom('Still looking. Check the room code and keep both tabs open.');
+    }), 17000);
+  } catch (error) {
+    if (room !== session) return;
+    room = null;
+    showHome(error.message || 'Could not open the room.');
+  }
+}
+
+function peerLeft() {
+  room.paired = false;
+  room.active = false;
+  room.localReady = false;
+  room.remoteReady = false;
+  room.localAgain = false;
+  room.remoteAgain = false;
+  resetGame();
+  stateOfRoom(room.host ? 'Opponent disconnected. Share the invite to play again.' : 'The host disconnected. You can wait here or return to the lobby.');
+}
+
+function send(message) {
+  return room?.link?.send(message) ?? Promise.resolve();
+}
+
+function receive(data) {
+  if (data.type === 'ready' && !room.active) {
+    room.remoteReady = true;
+    stateOfRoom();
+    maybeStart();
+  } else if (data.type === 'input' && room.host && room.active) {
+    match?.input(1, data);
+  } else if (data.type === 'snapshot' && !room.host && room.paired && room.localReady) {
+    const fresh = data.view;
+    if (!fresh || !Number.isSafeInteger(data.match) || data.match < (room.matchId ?? 0)) return;
+    if (data.match !== room.matchId) {
+      room.matchId = data.match;
+      startDisplay();
+    }
+    if (!view || fresh.tick > view.tick) updateView(fresh);
+    lastHostSnapshot = performance.now();
+  } else if (data.type === 'again' && room.active && view?.phase === 'finished') {
+    room.remoteAgain = true;
+    maybeStart();
+    setRematchButton();
+  }
+}
+
+function maybeStart() {
+  if (!room.host || !room.paired) return;
+  if ((!room.active && room.localReady && room.remoteReady) ||
+      (view?.phase === 'finished' && room.localAgain && room.remoteAgain)) startMatch();
+}
+
+function startMatch() {
+  match = new Match(crypto.getRandomValues(new Uint32Array(1))[0]);
+  if (room) {
+    room.matchId = (room.matchId ?? 0) + 1;
+    room.remoteAgain = false;
+  }
+  startDisplay();
+  updateView(match.view(0));
+}
+
+function startDisplay() {
+  if (room) {
+    room.active = true;
+    room.localAgain = false;
+    room.remoteAgain = false;
+  }
+  view = null;
+  previous = null;
+  predicted = null;
+  sequence = 0;
+  lastShot = 0;
+  effects = [];
+  nextSnapshot = 0;
+  lastHostSnapshot = performance.now();
+  announcementKey = '';
+  snapCamera = true;
+  clearInput();
+  $('intro').hidden = true;
+  $('main').classList.add('in-match');
+  $('preview-overlay').hidden = true;
+  $('game-overlay').hidden = false;
+  $('top-exit').hidden = false;
+  $('opponent-title').textContent = practice ? 'PRACTICE BOT' : 'THE STRANGER';
+  $('touch-controls').hidden = !touch.matches;
+  canvas.focus({ preventScroll: true });
+}
+
+function resetGame() {
+  match = null;
+  practice = null;
+  view = null;
+  predicted = null;
+  previous = null;
+  effects = [];
+  clearInput();
+  $('main').classList.remove('in-match', 'is-aiming');
+  $('intro').hidden = false;
+  $('top-exit').hidden = true;
+  $('game-overlay').hidden = true;
+  $('preview-overlay').hidden = false;
+}
+
+async function exit() {
+  const old = room;
+  room = null;
+  old?.controller.abort();
+  clearTimeout(old?.wait);
+  resetGame();
+  showHome();
+  if (old?.link) {
+    $('create').disabled = true;
+    $('join').disabled = true;
+    try { await old.link.leave(); } catch { /* Disconnected rooms are already closed. */ }
+    $('create').disabled = false;
+    $('join').disabled = false;
+  }
+}
+
+function updateView(fresh) {
+  previous = view?.round === fresh.round ? view : null;
+  if (!previous) {
+    predicted = null;
+    snapCamera = true;
+    shoot = null;
+    shotPending = false;
+  }
+  view = fresh;
+  snapshotAt = performance.now() / 1000;
+  for (const [id, own, x, y, endX, endY, distance, side, seen, age] of fresh.shots) {
+    if (id <= lastShot) continue;
+    lastShot = id;
+    if (age > 12) continue;
+    const shot = { own, x, y, endX, endY, distance, side, seen, at: snapshotAt - age * TICK };
+    effects.push(shot);
+    audio.playShot(shot);
+    if (own) shotPending = false;
+  }
+}
+
+function moveInput() {
+  return {
+    x: Math.sign(joystick.x + Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'))),
+    y: Math.sign(joystick.y + Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp')))
+  };
+}
+
+function packet() {
+  const result = { type: 'input', round: view.round, sequence: sequence++, ...moveInput(), shot: shoot };
+  shoot = null;
+  return result;
+}
+
+function tick() {
+  if (match) {
+    if (view?.phase === 'active') match.input(0, packet());
+    practice?.step(match);
+    match.step();
+    updateView(match.view(0));
+    if (room?.paired && match.tick >= nextSnapshot) {
+      nextSnapshot = match.tick + 2;
+      if (!inputBusy) {
+        inputBusy = true;
+        send({ type: 'snapshot', match: room.matchId, view: match.view(1) }).finally(() => { inputBusy = false; });
+      }
+    }
+  } else if (room?.active && view?.phase === 'active' && !inputBusy) {
+    inputBusy = true;
+    send(packet()).finally(() => { inputBusy = false; });
+  }
+}
+
+function simulate() {
+  const time = performance.now();
+  accumulator += Math.min(1200, time - lastTick) / 1000;
+  lastTick = time;
+  while (accumulator >= TICK) {
+    accumulator -= TICK;
+    if (view) tick();
+  }
+}
+
+function selfForDisplay(dt) {
+  const self = view.self;
+  if (match || view.phase !== 'active' || self[6]) {
+    predicted = null;
+    return self;
+  }
+  if (!predicted) predicted = { x: self[1], y: self[2], dir: self[3], moving: false };
+  walk(predicted, moveInput(), dt);
+  const error = Math.hypot(self[1] - predicted.x, self[2] - predicted.y);
+  const fraction = error > 65 ? 1 : 1 - Math.exp(-dt * 7);
+  predicted.x += (self[1] - predicted.x) * fraction;
+  predicted.y += (self[2] - predicted.y) * fraction;
+  return [self[0], predicted.x, predicted.y, predicted.dir, self[4], Number(predicted.moving), self[6]];
+}
+
+function visibleActors(now) {
+  if (!previous) return view.actors;
+  const old = new Map(previous.actors.map(actor => [actor[0], actor]));
+  const blend = Math.min(1, Math.max(0, (now - snapshotAt) / (TICK * (match ? 1 : 2))));
+  return view.actors.map(actor => {
+    const from = old.get(actor[0]);
+    if (!from || actor[6]) return actor;
+    return [actor[0], from[1] + (actor[1] - from[1]) * blend, from[2] + (actor[2] - from[2]) * blend, ...actor.slice(3)];
+  });
+}
+
+function write(id, value) {
+  if ($(id).textContent !== value) $(id).textContent = value;
+}
+
+function setRematchButton() {
+  $('rematch').disabled = !!room?.localAgain;
+  $('rematch').firstChild.textContent = room?.localAgain ? 'Waiting for opponent ' : 'Play again ';
+  if (room?.remoteAgain && !room.localAgain) write('announce-detail', 'Opponent is ready for a rematch.');
+}
+
+function renderHud(self) {
+  const time = Math.ceil(view.phase === 'countdown' ? ROUND_TIME : view.time);
+  write('round-number', 'ROUND ' + String(view.round).padStart(2, '0'));
+  const active = view.phase === 'active';
+  $('clock').parentElement.classList.toggle('urgent', active && time <= 15);
+  write('clock', view.phase === 'intermission' || view.phase === 'finished' ? '—' :
+    Math.floor(time / 60) + ':' + String(time % 60).padStart(2, '0'));
+  const district = districtAt({ x: self[1], y: self[2] });
+  write('area-tag', district.title);
+  pips.forEach((group, side) => group.forEach((node, index) =>
+    node.classList.toggle('filled', index < view.score[side === 0 ? slot : 1 - slot])));
+  $('ammo').classList.toggle('empty', !view.ammo);
+  write('ammo-label', view.ammo ? '1 ROUND' : 'EMPTY');
+  const stalled = room && !room.host && performance.now() - lastHostSnapshot > 3200;
+  const notice = stalled ? 'WAITING FOR HOST' : view.phase === 'active' && view.notice;
+  $('notice').hidden = !notice;
+  if (notice) write('notice', notice);
+
+  const state = view.phase + ':' + view.round;
+  if (state !== announcementKey) {
+    announcementKey = state;
+    $('announcement').hidden = view.phase === 'active';
+    const finished = view.phase === 'finished';
+    $('rematch').hidden = !finished;
+    $('result-exit').hidden = !finished;
+    if (view.phase === 'countdown') {
+      write('announce-label', 'ROUND ' + String(view.round).padStart(2, '0'));
+      write('announce-detail', view.round === 1 ? 'The small marker shows your mannequin.' : 'New position. One bullet.');
+    } else if (view.result) {
+      const { winner, reason } = view.result;
+      write('announce-label', finished ? 'MATCH COMPLETE' : 'ROUND COMPLETE');
+      write('announce-title', winner === null ? 'Draw.' : winner === slot ?
+        (finished ? 'You won the match.' : 'Round won.') : (finished ? 'The stranger won.' : 'Round lost.'));
+      write('announce-detail', {
+        hit: winner === slot ? 'You found the stranger.' : 'Your cover was blown.',
+        trade: 'Both visitors were hit.', empty: 'Both visitors spent their bullet.', time: 'Time expired.'
+      }[reason]);
+      setRematchButton();
+    }
+  }
+  if (view.phase === 'countdown') write('announce-title', String(Math.max(1, Math.ceil(view.time))));
+}
+
+function frame(milliseconds) {
+  const dt = Math.min(0.05, (milliseconds - lastFrame) / 1000);
+  lastFrame = milliseconds;
+  const clock = milliseconds / 1000;
+  if (view) {
+    const self = selfForDisplay(dt);
+    drawnSelf = self;
+    const actors = visibleActors(clock);
+    const active = view.phase === 'active';
+    const aim = active && !$('rules').open && !$('options').open ? pointer : null;
+    $('main').classList.toggle('is-aiming', !!aim);
+    effects = effects.filter(shot => clock - shot.at < 0.33);
+    renderer.draw({ actors, self, shots: effects, clock, dt: snapCamera ? 0 : dt, pointer: aim,
+      loaded: view.ammo && !shotPending, reduced: reducedMotion.matches });
+    snapCamera = false;
+    if (active) {
+      audio.footsteps(self, actors, clock);
+      if (view.time <= 15) audio.pulse(clock, view.time);
+    }
+    renderHud(self);
+  } else {
+    advanceCrowd(preview, dt);
+    renderer.draw({ actors: preview.map(a => [a.id, a.x, a.y, a.dir, a.skin, a.moving, false]), clock, dt,
+      reduced: reducedMotion.matches });
+  }
+  requestAnimationFrame(frame);
+}
+
+function clearInput() {
+  keys.clear();
+  pointer = null;
+  joystick = { x: 0, y: 0 };
+  $('stick').firstElementChild.style.transform = '';
+  $('touch-aim').setAttribute('aria-pressed', 'false');
+  shotPending = false;
+  shoot = null;
+}
+
+$('create').onclick = () => openRoom(generateCode(), true);
+$('join-form').onsubmit = event => {
+  event.preventDefault();
+  const code = cleanCode($('room-code').value);
+  if (!validCode(code)) {
+    showHome('Enter the eight-character room code.');
+    $('room-code').focus();
+    return;
+  }
+  openRoom(code, false);
+};
+$('copy').onclick = async () => {
+  const invite = new URL(location.href);
+  invite.searchParams.set('room', room.code);
+  try {
+    await navigator.clipboard.writeText(invite.href);
+    $('copy').firstChild.textContent = 'Invite copied ';
+  } catch {
+    stateOfRoom('Share this code: ' + $('display-code').textContent);
+  }
+};
+$('ready').onclick = () => {
+  if (!room?.paired) return;
+  audio.activate();
+  room.localReady = true;
+  send({ type: 'ready' });
+  stateOfRoom();
+  maybeStart();
+};
+$('practice').onclick = () => {
+  audio.activate();
+  slot = 0;
+  practice = new PracticeVisitor();
+  startMatch();
+};
+$('rematch').onclick = () => {
+  if (practice) {
+    startMatch();
+    return;
+  }
+  if (!room?.paired) return;
+  room.localAgain = true;
+  send({ type: 'again' });
+  maybeStart();
+  setRematchButton();
+};
+for (const id of ['leave', 'top-exit', 'result-exit']) {
+  $(id).onclick = () => { $('options').open = false; exit(); };
+}
+$('rules-button').onclick = () => {
+  $('options').open = false;
+  clearInput();
+  $('rules').showModal();
+};
+$('close-rules').onclick = () => $('rules').close();
+$('sound-button').onclick = () => {
+  audio.enabled = !audio.enabled;
+  $('sound-button').setAttribute('aria-pressed', String(audio.enabled));
+  write('sound-label', audio.enabled ? 'Sound on' : 'Sound off');
+  audio.activate();
+};
+const fullscreen = $('fullscreen');
+fullscreen.hidden = !document.fullscreenEnabled || !document.documentElement.requestFullscreen;
+fullscreen.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { /* Browser restrictions do not affect the full-viewport canvas. */ }
+};
+document.addEventListener('fullscreenchange', () => {
+  const enabled = !!document.fullscreenElement;
+  fullscreen.setAttribute('aria-pressed', String(enabled));
+  fullscreen.setAttribute('aria-label', enabled ? 'Exit fullscreen' : 'Enter fullscreen');
+});
+document.addEventListener('pointerdown', event => {
+  if ($('options').open && !$('options').contains(event.target)) $('options').open = false;
+});
+
+const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+window.addEventListener('keydown', event => {
+  if (!view || $('rules').open || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.code === 'Escape') {
+    if (document.fullscreenElement) return;
+    event.preventDefault();
+    if ($('options').open) {
+      $('options').open = false;
+      return;
+    }
+    clearInput();
+    $('rules').showModal();
+    return;
+  }
+  if (!movementKeys.has(event.code)) return;
+  keys.add(event.code);
+  event.preventDefault();
+});
+window.addEventListener('keyup', event => keys.delete(event.code));
+window.addEventListener('blur', clearInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
+canvas.addEventListener('pointermove', event => {
+  if (event.pointerType === 'mouse') pointer = { x: event.clientX, y: event.clientY };
+});
+canvas.addEventListener('pointerleave', () => { pointer = null; });
+canvas.addEventListener('pointerdown', event => {
+  if ($('options').open) return;
+  if (event.button !== 0 || view?.phase !== 'active' || !view.ammo || shotPending) return;
+  if (event.pointerType === 'touch' && $('touch-aim').getAttribute('aria-pressed') !== 'true') return;
+  canvas.focus({ preventScroll: true });
+  audio.activate();
+  const aim = renderer.worldPoint(event.clientX, event.clientY);
+  const [, x, y] = drawnSelf ?? view.self;
+  if (Math.hypot(aim.x - x, aim.y - y) < 8) return;
+  shoot = Math.atan2(aim.y - y, aim.x - x);
+  shotPending = true;
+  $('touch-aim').setAttribute('aria-pressed', 'false');
+});
+$('touch-aim').onclick = () => {
+  const button = $('touch-aim');
+  const armed = button.getAttribute('aria-pressed') === 'true';
+  button.setAttribute('aria-pressed', String(!armed && view?.phase === 'active' && view.ammo === 1));
+};
+const stick = $('stick');
+function steer(event) {
+  const rect = stick.getBoundingClientRect();
+  const x = event.clientX - rect.left - rect.width / 2;
+  const y = event.clientY - rect.top - rect.height / 2;
+  const scale = Math.max(1, Math.hypot(x, y) / 24);
+  joystick = { x: Math.abs(x) > 7 ? Math.sign(x) : 0, y: Math.abs(y) > 7 ? Math.sign(y) : 0 };
+  stick.firstElementChild.style.transform = 'translate(' + (x / scale) + 'px,' + (y / scale) + 'px)';
+}
+stick.onpointerdown = event => { stick.setPointerCapture(event.pointerId); steer(event); };
+stick.onpointermove = event => { if (stick.hasPointerCapture(event.pointerId)) steer(event); };
+stick.onlostpointercapture = () => { joystick = { x: 0, y: 0 }; stick.firstElementChild.style.transform = ''; };
+
+const invitation = cleanCode(new URLSearchParams(location.search).get('room') ?? '');
+if (validCode(invitation)) {
+  $('room-code').value = invitation.slice(0, 4) + '-' + invitation.slice(4);
+  $('room-code').focus({ preventScroll: true });
+}
+setInterval(simulate, 12);
+requestAnimationFrame(frame);
+
+return {  };
+})();
+if (location.protocol === "file:" || location.protocol === "about:") {
+document.getElementById("create").hidden = true;
+document.getElementById("join-form").hidden = true;
+}
+
+</script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="mall-icon" aria-hidden="true"></span><span>AFTER HOURS</span></div>
+      <nav aria-label="Game options">
+        <button id="fullscreen" class="top-control" type="button" aria-label="Enter fullscreen" aria-pressed="false" hidden>
+          <span class="fullscreen-icon" aria-hidden="true"></span>
+        </button>
+        <details class="options" id="options">
+          <summary class="top-control">Menu</summary>
+          <div class="options-list">
+            <button id="rules-button" type="button">How to play</button>
+            <button id="sound-button" type="button" aria-pressed="true"><span id="sound-label">Sound on</span><i aria-hidden="true" class="sound-bars"></i></button>
+            <button id="top-exit" type="button" hidden>Leave match</button>
+          </div>
+        </details>
+      </nav>
+    </header>
+
+    <main id="main" class="layout">
+      <section class="intro" id="intro" aria-label="Game lobby">
+        <div class="title-block">
+          <div class="eyebrow"><i aria-hidden="true"></i> 1V1 SOCIAL STEALTH</div>
+          <h1>AFTER<br> HOURS<span>.</span></h1>
+          <p class="tagline">One bullet. One stranger.</p>
+          <p class="premise">Blend into the crowd. Find the other visitor before they find you.</p>
+        </div>
+        <div id="menu">
+          <button id="create" class="button primary" type="button">Create room <span aria-hidden="true">↗</span></button>
+          <form id="join-form" class="join-form">
+            <label class="sr-only" for="room-code">Room code</label>
+            <input id="room-code" maxlength="9" placeholder="ENTER ROOM CODE" autocomplete="off" spellcheck="false" autocapitalize="characters">
+            <button class="button secondary" id="join" type="submit">Join <span aria-hidden="true">→</span></button>
+          </form>
+          <button id="practice" class="text-button practice" type="button"><span aria-hidden="true">▷</span> Practice offline</button>
+          <p id="home-status" class="message" role="status" hidden></p>
+        </div>
+        <div id="room-panel" class="room-panel" hidden>
+          <div class="eyebrow"><i aria-hidden="true"></i> PRIVATE ROOM</div>
+          <div class="room-code-row">
+            <strong id="display-code"></strong>
+            <button id="copy" class="text-button" type="button">Copy invite <span aria-hidden="true">↗</span></button>
+          </div>
+          <p class="message" role="status" id="room-status"></p>
+          <div class="seats">
+            <div class="seat"><span>You</span><span id="your-seat">IN ROOM</span></div>
+            <div class="seat"><span>Opponent</span><span id="peer-seat">EMPTY</span></div>
+          </div>
+          <button class="button primary" id="ready" type="button" disabled>Ready up <span aria-hidden="true">→</span></button>
+          <button id="leave" class="text-button practice" type="button">← Back to lobby</button>
+        </div>
+      </section>
+
+      <section class="display" aria-label="Mall view">
+        <div class="screen" id="screen">
+          <canvas id="mall" tabindex="0" aria-label="After Hours game. Use WASD or arrows to move and click to fire."></canvas>
+          <div class="scanlines" aria-hidden="true"></div>
+          <div class="preview-overlay" id="preview-overlay" aria-hidden="true">
+            <div class="feed-caption"><span><i></i> LIVE FEED</span><strong>CENTRAL GALLERIA</strong></div>
+          </div>
+          <div class="game-overlay" id="game-overlay" hidden>
+            <div class="match-hud">
+              <div class="score-card"><span>YOU</span><div class="pips" id="you-pips" aria-label="Your score"></div></div>
+              <div class="clock-card"><span id="round-number">ROUND 01</span><strong id="clock">1:30</strong></div>
+              <div class="score-card opponent"><span id="opponent-title">THE STRANGER</span><div class="pips" id="opp-pips" aria-label="Opponent score"></div></div>
+            </div>
+            <div class="announcement" id="announcement" role="status" hidden>
+              <div class="eyebrow" id="announce-label"></div>
+              <strong id="announce-title"></strong>
+              <p id="announce-detail"></p>
+              <button class="button primary" id="rematch" type="button" hidden>Play again <span aria-hidden="true">→</span></button>
+              <button class="text-button" id="result-exit" type="button" hidden>Back to lobby</button>
+            </div>
+            <div class="notice" id="notice" role="status" hidden></div>
+            <div class="game-bottom"><span class="area-tag" id="area-tag">CENTRAL GALLERIA</span><span class="ammo" id="ammo"><i aria-hidden="true"></i><span id="ammo-label">1 ROUND</span></span></div>
+            <div class="touch-controls" id="touch-controls" hidden>
+              <div id="stick" class="stick" aria-label="Movement joystick"><i></i></div>
+              <button id="touch-aim" type="button" class="touch-aim" aria-pressed="false">Aim</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <dialog id="rules">
+    <div class="dialog-head"><h2>How to play</h2><button class="text-button" id="close-rules" type="button" aria-label="Close instructions">✕</button></div>
+    <ol>
+      <li><strong>Blend in.</strong> The faceless shoppers walk fixed loops. Copy their straight lines, sharp turns, and short pauses.</li>
+      <li><strong>Find the stranger.</strong> Watch for someone doubling back, changing speed, or stopping to watch the crowd. Closed shops and fixtures block sight and shots.</li>
+      <li><strong>Pick your shot.</strong> You have one bullet each round. Nearby players can hear it. If you both miss or time expires, the round is a draw.</li>
+    </ol>
+    <p>Move with <b>WASD</b> or the arrow keys. Click to shoot. On touchscreens, move with the stick, tap <b>Aim</b>, then tap where you want to fire.</p>
+    <p class="dialog-footer">First to three round wins takes the match.</p>
+  </dialog>
+</body>
+</html>
