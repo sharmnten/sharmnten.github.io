@@ -464,8 +464,9 @@ const WIN_SCORE = 3;
 const ROUND_TIME = 90;
 const COUNTDOWN = 3;
 const MAX_VIEW = 880;
+const PROJECTILE_SPEED = 480;
 const HEARING_RANGE = 600;
-const SHOT_RANGE = 720;
+const PROJECTILE_RANGE = 720;
 const HIT_RADIUS = 13;
 const STILL = { x: 0, y: 0 };
 
@@ -536,25 +537,31 @@ function walk(actor, input, dt) {
   actor.moving = x !== actor.x || y !== actor.y;
 }
 
-function traceShot(from, angle, targets) {
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  let distance = wallDistance(from.x, from.y, dx, dy, SHOT_RANGE);
+function sweepProjectile(from, dx, dy, step, targets, shooter) {
+  let distance = wallDistance(from.x, from.y, dx, dy, step + 1);
+  let kind = distance <= step ? 'wall' : null;
   let hit = null;
   for (const target of targets) {
-    if (target === from || target.dead) continue;
+    if (target === shooter || target.dead) continue;
     const ox = target.x - from.x;
     const oy = target.y - from.y;
     const forward = ox * dx + oy * dy;
     const across = ox * dy - oy * dx;
-    if (forward < 0 || Math.abs(across) > HIT_RADIUS) continue;
-    const first = Math.max(0, forward - Math.sqrt(HIT_RADIUS ** 2 - across ** 2));
-    if (first < distance) {
+    if (Math.abs(across) > HIT_RADIUS) continue;
+    const halfChord = Math.sqrt(HIT_RADIUS ** 2 - across ** 2);
+    if (forward + halfChord < 0) continue;
+    const first = Math.max(0, forward - halfChord);
+    if (first <= step && first < distance) {
       hit = target;
       distance = first;
+      kind = 'actor';
     }
   }
-  return { hit, endX: from.x + dx * distance, endY: from.y + dy * distance };
+  return { hit, distance: Math.min(distance, step), kind };
+}
+
+function firstShotObstacle(shooter, angle, targets) {
+  return sweepProjectile(shooter, Math.cos(angle), Math.sin(angle), PROJECTILE_RANGE, targets, shooter).hit;
 }
 
 class Match {
@@ -573,6 +580,8 @@ class Match {
     this.time = COUNTDOWN;
     this.result = null;
     this.shots = [];
+    this.projectiles = [];
+    this.impacts = [];
     this.crowd = createCrowd(this.random);
     const first = Math.floor(this.random() * this.crowd.length);
     const origin = this.crowd[first];
@@ -599,7 +608,43 @@ class Match {
     actor.input = movement(packet);
     actor.sequence = packet.sequence;
     actor.activity = this.tick;
-    if (Number.isFinite(packet.shot) && actor.ammo && actor.pendingShot === null) actor.pendingShot = packet.shot;
+    if (Number.isFinite(packet.shot) && this.canFire(actor) && actor.pendingShot === null) actor.pendingShot = packet.shot;
+  }
+
+  canFire(actor) {
+    return this.phase === 'active' && this.time > 0 && actor.ammo > 0 && !this.players.some(player => player.dead);
+  }
+
+  fire(actor) {
+    const angle = actor.pendingShot;
+    actor.pendingShot = null;
+    actor.ammo = 0;
+    const { x, y } = actor;
+    const id = ++this.shotId;
+    this.shots.push({ id, tick: this.tick, slot: actor.id, x, y, angle });
+    this.projectiles.push({ id, shooter: actor, x, y, angle, dx: Math.cos(angle), dy: Math.sin(angle),
+      remaining: PROJECTILE_RANGE });
+  }
+
+  advanceProjectiles() {
+    const contacts = this.projectiles.map(bullet => {
+      const step = Math.min(bullet.remaining, PROJECTILE_SPEED * TICK);
+      return { bullet, ...sweepProjectile(bullet, bullet.dx, bullet.dy, step, this.actors, bullet.shooter) };
+    });
+    for (const { bullet, hit, distance, kind } of contacts) {
+      bullet.x += bullet.dx * distance;
+      bullet.y += bullet.dy * distance;
+      bullet.remaining = kind ? 0 : bullet.remaining - distance;
+      if (kind) this.impacts.push({ id: bullet.id, x: bullet.x, y: bullet.y, angle: bullet.angle, kind, tick: this.tick });
+      if (bullet.remaining <= 0) {
+        bullet.shooter.notice = hit?.id >= 2 ? 'MANNEQUIN HIT' : hit ? null : 'SHOT MISSED';
+      }
+      if (hit) {
+        hit.dead = true;
+        hit.moving = false;
+      }
+    }
+    this.projectiles = this.projectiles.filter(bullet => bullet.remaining > 0);
   }
 
   endRound(winner, reason) {
@@ -612,8 +657,9 @@ class Match {
   step() {
     this.tick++;
     this.shots = this.shots.filter(shot => this.tick - shot.tick <= 18);
+    this.impacts = this.impacts.filter(impact => this.tick - impact.tick <= 12);
     if (this.phase === 'finished') return;
-    this.time -= TICK;
+    this.time = Math.max(0, this.time - TICK);
     if (this.phase === 'intermission') {
       if (this.time <= 0) this.startRound();
       return;
@@ -627,21 +673,11 @@ class Match {
       return;
     }
     for (const actor of this.players) {
-      walk(actor, this.tick - actor.activity <= 12 ? actor.input : STILL, TICK);
+      if (!actor.dead) walk(actor, this.tick - actor.activity <= 12 ? actor.input : STILL, TICK);
+      if (!actor.dead && actor.pendingShot !== null) this.fire(actor);
     }
-    const fired = this.players.filter(actor => actor.pendingShot !== null && actor.ammo);
-    const impacts = fired.map(actor => ({ actor, ...traceShot(actor, actor.pendingShot, this.actors) }));
-    for (const { actor, hit, endX, endY } of impacts) {
-      const shot = { id: ++this.shotId, tick: this.tick, slot: actor.id, x: actor.x, y: actor.y, endX, endY };
-      this.shots.push(shot);
-      actor.ammo = 0;
-      actor.pendingShot = null;
-      actor.notice = hit?.id >= 2 ? 'MANNEQUIN HIT' : hit ? null : 'SHOT MISSED';
-      if (hit) {
-        hit.dead = true;
-        hit.moving = false;
-      }
-    }
+    this.advanceProjectiles();
+    if (this.projectiles.length) return;
     const [a, b] = this.players;
     if (a.dead && b.dead) this.endRound(null, 'trade');
     else if (a.dead || b.dead) this.endRound(a.dead ? 1 : 0, 'hit');
@@ -657,17 +693,24 @@ class Match {
     return {
       tick: this.tick, round: this.round, phase: this.phase,
       time: Math.max(0, Math.round(this.time * 100) / 100),
-      score: [...this.score], result: this.result, ammo: self.ammo, notice: self.notice, sequence: self.sequence,
+      score: [...this.score], result: this.result, ammo: self.ammo, canFire: this.canFire(self),
+      notice: self.notice, sequence: self.sequence,
       self: packActor(self),
       actors: actors.map(packActor).sort((a, b) => a[0] - b[0]),
+      projectiles: this.projectiles.flatMap(bullet => Math.hypot(bullet.x - self.x, bullet.y - self.y) <= MAX_VIEW &&
+        lineOfSight(self, bullet) ? [{ id: bullet.id, x: bullet.x, y: bullet.y,
+          angle: bullet.angle, travel: PROJECTILE_RANGE - bullet.remaining }] : []),
+      impacts: this.impacts.flatMap(impact => Math.hypot(impact.x - self.x, impact.y - self.y) <= MAX_VIEW &&
+        lineOfSight(self, impact) ? [{ id: impact.id, x: impact.x, y: impact.y,
+          angle: impact.angle, kind: impact.kind, age: this.tick - impact.tick }] : []),
       shots: this.shots.flatMap(shot => {
         const own = shot.slot === slot;
         const distance = Math.hypot(shot.x - self.x, shot.y - self.y);
         const seen = own || lineOfSight(self, shot);
         if (!own && distance > HEARING_RANGE) return [];
-        return [[shot.id, own, seen ? Math.round(shot.x) : null, seen ? Math.round(shot.y) : null,
-          seen ? Math.round(shot.endX) : null, seen ? Math.round(shot.endY) : null,
-          Math.round(distance), Math.sign(shot.x - self.x), seen, this.tick - shot.tick]];
+        return [{ id: shot.id, own, x: seen ? Math.round(shot.x) : null,
+          y: seen ? Math.round(shot.y) : null, angle: seen ? shot.angle : null, distance: Math.round(distance),
+          side: Math.sign(shot.x - self.x), seen, age: this.tick - shot.tick }];
       })
     };
   }
@@ -680,7 +723,7 @@ function packActor(actor) {
     Math.round(actor.dir * 100) / 100, actor.skin, Number(actor.moving), Number(actor.dead)];
 }
 
-return { TICK, RUN_SPEED, WIN_SCORE, ROUND_TIME, COUNTDOWN, MAX_VIEW, STILL, createCrowd, advanceCrowd, movement, walk, traceShot, Match };
+return { TICK, RUN_SPEED, WIN_SCORE, ROUND_TIME, COUNTDOWN, MAX_VIEW, PROJECTILE_SPEED, STILL, createCrowd, advanceCrowd, movement, walk, firstShotObstacle, Match };
 })();
 modules.render = (() => {
 const { HEIGHT, WIDTH, COLS, ROWS, districts, sectors, seededRandom } = modules.map;
@@ -941,37 +984,44 @@ function mannequin(ctx, actor, clock) {
   ctx.restore();
 }
 
-function drawShot(ctx, shot, clock) {
+function drawMuzzle(ctx, shot, clock) {
   const age = Math.max(0, clock - shot.at);
-  if (!shot.seen || age > 0.33) return;
-  const fade = Math.max(0, 1 - age * 7);
-  const angle = Math.atan2(shot.endY - shot.y, shot.endX - shot.x);
-  const dx = Math.cos(angle);
-  const dy = Math.sin(angle);
-  const length = Math.hypot(shot.endX - shot.x, shot.endY - shot.y);
-  const muzzle = Math.min(12, length * 0.5);
-  const x = shot.x + dx * muzzle;
-  const y = shot.y + dy * muzzle;
-  ctx.globalAlpha = fade;
+  if (!shot.seen || age > 0.11) return;
+  const x = shot.x + Math.cos(shot.angle) * 9;
+  const y = shot.y + Math.sin(shot.angle) * 9;
+  ctx.globalAlpha = 1 - age / 0.11;
+  quad(ctx, '#d58142', x - 9, y - 9, 18, 18, 5);
+  quad(ctx, '#fff4b8', x - 5, y - 5, 10, 10, 3);
+  ctx.globalAlpha = 1;
+}
+
+function drawProjectile(ctx, bullet) {
+  const tail = Math.min(23, bullet.travel);
   ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(shot.endX, shot.endY);
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = '#ab5b3c';
+  ctx.moveTo(bullet.x - Math.cos(bullet.angle) * tail, bullet.y - Math.sin(bullet.angle) * tail);
+  ctx.lineTo(bullet.x, bullet.y);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#8e462d';
   ctx.stroke();
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = '#fff0a9';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#ffb258';
   ctx.stroke();
-  if (age < 0.095) {
-    quad(ctx, '#d58142', x - 9, y - 9, 18, 18, 5);
-    quad(ctx, '#fff4b8', x - 5, y - 5, 10, 10, 3);
+  tileRect(ctx, '#fff4bf', bullet.x - 2, bullet.y - 2, 4, 4);
+}
+
+function drawImpact(ctx, impact, clock) {
+  const age = Math.max(0, clock - impact.at);
+  if (age > 0.27) return;
+  ctx.globalAlpha = (1 - age / 0.27) * 0.93;
+  if (age < 0.09) {
+    quad(ctx, '#fff0b9', impact.x - 4, impact.y - 4, 8, 8, 2);
   }
-  ctx.globalAlpha = (1 - age / 0.33) * 0.8;
   for (let i = -2; i <= 2; i++) {
-    const distance = age * (26 + (i + 2) * 13);
-    const sparkAngle = angle + Math.PI + i * 0.43;
-    tileRect(ctx, i % 2 === 0 ? '#efc280' : '#a56f4e',
-      shot.endX + Math.cos(sparkAngle) * distance, shot.endY + Math.sin(sparkAngle) * distance, 2, 2);
+    const distance = 3 + age * (23 + (i + 2) * 23);
+    const angle = impact.angle + Math.PI + i * 0.46;
+    const color = impact.kind === 'wall' ? '#ffd681' : '#efe2c5';
+    tileRect(ctx, i % 2 === 0 ? color : '#a97556',
+      impact.x + Math.cos(angle) * distance, impact.y + Math.sin(angle) * distance, 2, 2);
   }
   ctx.globalAlpha = 1;
 }
@@ -1025,7 +1075,7 @@ class MallRenderer {
     return { x: (x - this.offset.x) / this.zoom, y: (y - this.offset.y) / this.zoom };
   }
 
-  draw({ actors, self = null, shots = [], clock, dt, pointer = null, loaded = false, reduced = false }) {
+  draw({ actors, self = null, shots = [], projectiles = [], impacts = [], clock, dt, pointer = null, loaded = false, reduced = false }) {
     this.resize();
     const { width, height } = this.canvas;
     const ctx = this.ctx;
@@ -1071,7 +1121,9 @@ class MallRenderer {
       ctx.fill();
       tileRect(ctx, '#475548', self[1] - 5, y - 6, 10, 2);
     }
-    for (const shot of shots) drawShot(ctx, shot, clock);
+    for (const shot of shots) drawMuzzle(ctx, shot, clock);
+    for (const bullet of projectiles) drawProjectile(ctx, bullet);
+    for (const impact of impacts) drawImpact(ctx, impact, clock);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const lightX = self ? self[1] * this.zoom + offsetX : width * 0.56;
     const lightY = self ? self[2] * this.zoom + offsetY : height * 0.48;
@@ -1100,7 +1152,7 @@ return { MallRenderer };
 })();
 modules.practice = (() => {
 const { COLS, ROWS, lineOfSight } = modules.map;
-const { traceShot } = modules.match;
+const { firstShotObstacle, PROJECTILE_SPEED, RUN_SPEED } = modules.match;
 
 function nearest(values, value) {
   return values.reduce((best, item, index) =>
@@ -1120,9 +1172,14 @@ class PracticeVisitor {
     }
     if (match.tick % 6 === 0) this.observe(match, self);
     const target = this.target;
-    const bearing = target ? Math.atan2(target.y - self.y, target.x - self.x) : null;
-    const takeShot = self.ammo && target && target.suspicion > 1.25 && target.distance < 335 &&
-      traceShot(self, bearing, match.actors).hit?.alias === target.alias;
+    let shot = null;
+    if (match.canFire(self) && target && target.suspicion > 1.25 && target.distance < 335) {
+      const lead = target.moving ? target.distance / PROJECTILE_SPEED * RUN_SPEED : 0;
+      const aim = { ...target, x: target.x + Math.cos(target.dir) * lead, y: target.y + Math.sin(target.dir) * lead };
+      const bearing = Math.atan2(aim.y - self.y, aim.x - self.x);
+      const targets = match.actors.map(actor => actor.alias === target.alias ? aim : actor);
+      if (firstShotObstacle(self, bearing, targets) === aim) shot = bearing;
+    }
 
     let dx = 0;
     let dy = 0;
@@ -1142,7 +1199,7 @@ class PracticeVisitor {
     }
     this.lastX = self.x;
     this.lastY = self.y;
-    match.input(1, { round: match.round, sequence: match.tick, x: dx, y: dy, shot: takeShot ? bearing : null });
+    match.input(1, { round: match.round, sequence: match.tick, x: dx, y: dy, shot });
   }
 
   nextWaypoint(actor, onward = false) {
@@ -1284,8 +1341,8 @@ class MallAudio {
 return { MallAudio };
 })();
 modules.network = (() => {
-const APP = 'nealsharma/after-hours-mall-v1';
-const VERSION = 1;
+const APP = 'nealsharma/after-hours-mall-v2';
+const VERSION = 2;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CDN = 'https://esm.sh/trystero@0.27.0?bundle&target=es2022';
 
@@ -1335,7 +1392,7 @@ class RoomLink {
     this.peer = null;
     this.candidates = new Set();
     this.disposing = false;
-    this.action = room.makeAction('after-hours-v1');
+    this.action = room.makeAction('after-hours-v2');
     this.unsub = [
       this.action.onMessage((data, { peerId }) => this.receive(data, peerId)),
       room.onPeerLeave(({ peerId }) => this.peerLeft(peerId)),
@@ -1637,14 +1694,14 @@ function updateView(fresh) {
   }
   view = fresh;
   snapshotAt = performance.now() / 1000;
-  for (const [id, own, x, y, endX, endY, distance, side, seen, age] of fresh.shots) {
-    if (id <= lastShot) continue;
-    lastShot = id;
-    if (age > 12) continue;
-    const shot = { own, x, y, endX, endY, distance, side, seen, at: snapshotAt - age * TICK };
+  if (!fresh.canFire) shotPending = false;
+  for (const event of fresh.shots) {
+    if (event.id <= lastShot) continue;
+    lastShot = event.id;
+    if (event.age > 12) continue;
+    const shot = { ...event, at: snapshotAt - event.age * TICK };
     effects.push(shot);
     audio.playShot(shot);
-    if (own) shotPending = false;
   }
 }
 
@@ -1716,6 +1773,19 @@ function visibleActors(now) {
   });
 }
 
+function visibleProjectiles(now) {
+  if (!previous || !view.projectiles.length) return view.projectiles;
+  const old = new Map(previous.projectiles.map(bullet => [bullet.id, bullet]));
+  const duration = Math.max(TICK, (view.tick - previous.tick) * TICK);
+  const blend = Math.min(1, Math.max(0, (now - snapshotAt) / duration));
+  return view.projectiles.map(bullet => {
+    const from = old.get(bullet.id);
+    if (!from) return bullet;
+    return { ...bullet, x: from.x + (bullet.x - from.x) * blend, y: from.y + (bullet.y - from.y) * blend,
+      travel: from.travel + (bullet.travel - from.travel) * blend };
+  });
+}
+
 function write(id, value) {
   if ($(id).textContent !== value) $(id).textContent = value;
 }
@@ -1761,7 +1831,7 @@ function renderHud(self) {
         (finished ? 'You won the match.' : 'Round won.') : (finished ? 'The stranger won.' : 'Round lost.'));
       write('announce-detail', {
         hit: winner === slot ? 'You found the stranger.' : 'Your cover was blown.',
-        trade: 'Both visitors were hit.', empty: 'Both visitors spent their bullet.', time: 'Time expired.'
+        trade: 'Both visitors were hit.', empty: 'Both bullets missed the stranger.', time: 'Time expired.'
       }[reason]);
       setRematchButton();
     }
@@ -1781,8 +1851,9 @@ function frame(milliseconds) {
     const aim = active && !$('rules').open && !$('options').open ? pointer : null;
     $('main').classList.toggle('is-aiming', !!aim);
     effects = effects.filter(shot => clock - shot.at < 0.33);
-    renderer.draw({ actors, self, shots: effects, clock, dt: snapCamera ? 0 : dt, pointer: aim,
-      loaded: view.ammo && !shotPending, reduced: reducedMotion.matches });
+    const impacts = view.impacts.map(impact => ({ ...impact, at: snapshotAt - impact.age * TICK }));
+    renderer.draw({ actors, self, shots: effects, projectiles: visibleProjectiles(clock), impacts,
+      clock, dt: snapCamera ? 0 : dt, pointer: aim, loaded: view.canFire && !shotPending, reduced: reducedMotion.matches });
     snapCamera = false;
     if (active) {
       audio.footsteps(self, actors, clock);
@@ -1912,7 +1983,7 @@ canvas.addEventListener('pointermove', event => {
 canvas.addEventListener('pointerleave', () => { pointer = null; });
 canvas.addEventListener('pointerdown', event => {
   if ($('options').open) return;
-  if (event.button !== 0 || view?.phase !== 'active' || !view.ammo || shotPending) return;
+  if (event.button !== 0 || !view?.canFire || shotPending) return;
   if (event.pointerType === 'touch' && $('touch-aim').getAttribute('aria-pressed') !== 'true') return;
   canvas.focus({ preventScroll: true });
   audio.activate();
@@ -1926,7 +1997,7 @@ canvas.addEventListener('pointerdown', event => {
 $('touch-aim').onclick = () => {
   const button = $('touch-aim');
   const armed = button.getAttribute('aria-pressed') === 'true';
-  button.setAttribute('aria-pressed', String(!armed && view?.phase === 'active' && view.ammo === 1));
+  button.setAttribute('aria-pressed', String(!armed && !!view?.canFire));
 };
 const stick = $('stick');
 function steer(event) {
@@ -2049,7 +2120,7 @@ document.getElementById("join-form").hidden = true;
     <ol>
       <li><strong>Blend in.</strong> The faceless shoppers walk fixed loops. Copy their straight lines, sharp turns, and short pauses.</li>
       <li><strong>Find the stranger.</strong> Watch for someone doubling back, changing speed, or stopping to watch the crowd. Closed shops and fixtures block sight and shots.</li>
-      <li><strong>Pick your shot.</strong> You have one bullet each round. Nearby players can hear it. If you both miss or time expires, the round is a draw.</li>
+      <li><strong>Lead your target.</strong> Bullets take time to travel, so aim ahead of moving targets or dodge into cover. You have one bullet each round. Nearby players can hear it.</li>
     </ol>
     <p>Move with <b>WASD</b> or the arrow keys. Click to shoot. On touchscreens, move with the stick, tap <b>Aim</b>, then tap where you want to fire.</p>
     <p class="dialog-footer">First to three round wins takes the match.</p>
