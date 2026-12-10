@@ -36,7 +36,7 @@ async function toggleFullscreen() {
     if(document.fullscreenElement)await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
   } catch {
-    setText('fullscreen-status','Fullscreen is unavailable in this window.');
+    setText('fullscreen-status','Use your browser’s fullscreen command, such as F11 on Windows.');
     show('fullscreen-status',true);
     clearTimeout(fullscreenNotice);
     fullscreenNotice=setTimeout(()=>show('fullscreen-status',false),4200);
