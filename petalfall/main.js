@@ -38,7 +38,7 @@ const TONES={jump:[260,460,.08,.036,'sine'],dash:[280,102,.13,.027,'triangle'],s
 
 function playEvents(batch) {
   art.emit(batch);
-  if(muted || audio?.state!=='running')return;
+  if(muted || document.hidden || audio?.state!=='running')return;
   for(const {kind} of batch) {
     const tone=TONES[kind];
     if(!tone)continue;
@@ -381,6 +381,8 @@ function updateHud() {
     setText('score',`${world.score[id]}  ·  ${world.score[1-id]}`);
   } else {
     setText('score','');setMeter('boss-life',opponent.hp/opponent.max);
+    const meter=$('boss-meter');
+    if(meter.getAttribute('aria-valuenow')!==String(opponent.hp))meter.setAttribute('aria-valuenow',String(opponent.hp));
   }
   let announcement='';
   if(role==='guest' && !match)announcement='Connecting…';
@@ -485,11 +487,21 @@ updateSound();
 const invite=parseCode(new URL(location.href).searchParams.get('room')??'');
 if(invite){openLobby();$('room-input').value=invite;dial(false,invite);}
 let previousTime=performance.now(),accumulator=0;
-function frame(now) {
-  const elapsed=Math.min(100,Math.max(0,now-previousTime));
-  previousTime=now;accumulator+=elapsed;
-  padInput();
+function advanceClock(now,limit) {
+  const elapsed=Math.min(limit,Math.max(0,now-previousTime));
+  previousTime=Math.max(now,previousTime);accumulator+=elapsed;
   while(accumulator>=STEP){step();accumulator-=STEP;}
+  return elapsed;
+}
+
+// A hidden host still runs the duel while its canvas is idle.
+setInterval(()=>{
+  if(document.hidden && role==='host' && screen==='fight' && !disconnected)advanceClock(performance.now(),250);
+},40);
+
+function frame(now) {
+  padInput();
+  const elapsed=advanceClock(now,100);
   updateHud();
   art.render(now,elapsed/STEP,renderedWorld(elapsed/STEP));
   requestAnimationFrame(frame);
