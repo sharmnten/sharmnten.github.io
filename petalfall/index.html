@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11101a">
+  <meta name="description" content="Duel a friend or face the Fox of the Last Shrine in a moonlit cherry-blossom arena.">
+  <title>Petalfall</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="./" aria-label="Petalfall home"><span class="flower" aria-hidden="true">✿</span> PETALFALL</a>
+    <div class="header-actions">
+      <button type="button" id="sound" class="utility" aria-pressed="false" aria-label="Mute sound">Sound on</button>
+      <button type="button" id="help" class="utility">Controls <span aria-hidden="true">↗</span></button>
+    </div>
+  </header>
+  <main>
+    <section id="stage" aria-label="Petalfall arena">
+      <canvas id="arena" width="1100" height="560" aria-label="Moonlit cherry-blossom shrine"></canvas>
+      <div id="veil" aria-hidden="true"></div>
+      <div id="menu" class="panel home">
+        <p class="kicker"><span aria-hidden="true">◆</span> THE LAST SHRINE</p>
+        <h1>Petal<em>fall</em></h1>
+        <p class="intro">Cross blades beneath the cherry trees.</p>
+        <div class="modes">
+          <button type="button" id="duel" class="mode primary"><span><strong>Online duel</strong><small>Private room · 2 players</small></span><b aria-hidden="true">→</b></button>
+          <button type="button" id="boss" class="mode"><span><strong>Boss trial</strong><small>The shrine guardian · Solo</small></span><b aria-hidden="true">→</b></button>
+        </div>
+      </div>
+      <div id="lobby" class="panel lobby" hidden>
+        <button type="button" id="lobby-back" class="text-button">← Back</button>
+        <h2>Online duel</h2>
+        <div id="room-entry">
+          <button type="button" id="host" class="mode primary compact"><strong>Create a room</strong><b aria-hidden="true">→</b></button>
+          <form id="join-form">
+            <label for="room-input">Have a room code?</label>
+            <div class="input-row"><input id="room-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="ROOM CODE"><button type="submit" class="small-button">Join</button></div>
+          </form>
+        </div>
+        <div id="room-share" hidden>
+          <label for="room-code">Share this room code</label>
+          <div class="input-row"><input id="room-code" readonly aria-label="Room code"><button type="button" id="copy" class="small-button">Copy link</button></div>
+        </div>
+        <div id="direct-room" hidden>
+          <div id="direct-choices" class="input-row"><button type="button" id="direct-host" class="small-button">Create offer</button><button type="button" id="direct-join" class="small-button secondary">Use an offer</button></div>
+          <div id="direct-exchange" hidden>
+            <div id="direct-output-row" hidden><label id="direct-output-label" for="direct-output"></label><div class="input-row"><input id="direct-output" readonly><button type="button" id="direct-copy" class="small-button">Copy</button></div></div>
+            <form id="direct-form" hidden><label id="direct-input-label" for="direct-input"></label><div class="input-row"><input id="direct-input" autocomplete="off" spellcheck="false" maxlength="16000"><button type="submit" class="small-button">Connect</button></div></form>
+          </div>
+        </div>
+        <p id="lobby-status" class="status" aria-live="polite"></p>
+        <button type="button" id="direct" class="text-button">Connect manually</button>
+      </div>
+      <div id="hud" hidden>
+        <div class="fighter-hud"><span id="left-name" class="hud-name">YOU</span><div id="left-life" class="life"></div><div class="bloom"><i id="left-bloom"></i></div></div>
+        <div class="match-hud"><span id="match-label">BOSS TRIAL</span><strong id="score"></strong></div>
+        <div id="right-hud" class="fighter-hud right"><span id="right-name" class="hud-name">RIVAL</span><div id="right-life" class="life"></div><div class="bloom"><i id="right-bloom"></i></div></div>
+        <button type="button" class="menu-trigger utility" id="fight-menu" aria-label="Open match menu">☰</button>
+        <div id="boss-hud" class="boss-hud" hidden><span>FOX OF THE LAST SHRINE</span><div><i id="boss-life"></i></div></div>
+      </div>
+      <div id="announcement" class="announcement" aria-live="polite" hidden></div>
+      <div id="match-dialog" class="match-dialog" hidden>
+        <p id="result-label" class="kicker"></p><h2 id="result-title"></h2><p id="result-note" class="intro" aria-live="polite"></p>
+        <div class="dialog-actions"><button type="button" id="continue" class="small-button"></button><button type="button" id="exit" class="small-button secondary">Main menu</button></div>
+      </div>
+      <div id="touch" hidden aria-label="Touch controls">
+        <div class="touch-move"><button data-key="ArrowUp" aria-label="Aim up">↑</button><button data-key="ArrowLeft" aria-label="Move left">←</button><button data-key="ArrowDown" aria-label="Aim down">↓</button><button data-key="ArrowRight" aria-label="Move right">→</button></div>
+        <div class="touch-action"><button data-key="KeyA" aria-label="Focus or cast">A</button><button data-key="KeyC" aria-label="Dash">C</button><button data-key="KeyZ" aria-label="Jump">Z</button><button data-key="KeyX" aria-label="Slash">X</button></div>
+      </div>
+    </section>
+    <div class="quick-controls" aria-label="Keyboard shortcuts">
+      <span><kbd>←</kbd><kbd>→</kbd> Move</span><span><kbd>Z</kbd> Jump</span><span><kbd>X</kbd> Slash</span><span><kbd>C</kbd> Dash</span><span><kbd>A</kbd> Focus</span><span><kbd>F</kbd> Cast</span>
+    </div>
+  </main>
+  <dialog id="control-dialog">
+    <div class="control-heading"><h2>Controls</h2><form method="dialog"><button class="utility" aria-label="Close controls">✕</button></form></div>
+    <table>
+      <thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Xbox</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Move / aim</th><td>Arrow keys</td><td>Left stick / D-pad</td></tr>
+        <tr><th scope="row">Jump / wall jump / double jump</th><td><kbd>Z</kbd></td><td>A</td></tr>
+        <tr><th scope="row">Slash (hold to charge)</th><td><kbd>X</kbd></td><td>X</td></tr>
+        <tr><th scope="row">Dash</th><td><kbd>C</kbd></td><td>RT</td></tr>
+        <tr><th scope="row">Focus (hold) / cast (tap)</th><td><kbd>A</kbd></td><td>B</td></tr>
+        <tr><th scope="row">Quick cast</th><td><kbd>F</kbd></td><td>RB</td></tr>
+        <tr><th scope="row">Bloom strike (hold)</th><td><kbd>D</kbd></td><td>Y</td></tr>
+        <tr><th scope="row">Long dash (hold)</th><td><kbd>S</kbd></td><td>LT</td></tr>
+        <tr><th scope="row">Match menu</th><td><kbd>Esc</kbd></td><td>Menu</td></tr>
+      </tbody>
+    </table>
+    <p>Slash downward in midair to bounce off a hit. Slashes build Bloom, which powers spells and healing. Aim up or down to change the spell.</p>
+  </dialog>
+</body>
+</html>
